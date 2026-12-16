@@ -1,6 +1,6 @@
 # Model tiers
 
-Catalog roles in [PRICING_SOURCES.md](PRICING_SOURCES.md) describe each provider’s product lineup. The cost engine uses the task-specific placements below for automatic comparisons and routing. The labels are judgments based on the cited evaluations or product guidance, with limits spelled out below. The three quality requirements accept frontier only, frontier or balanced, and any evidence-backed tier, respectively.
+Catalog roles in [PRICING_SOURCES.md](PRICING_SOURCES.md) describe each provider’s product lineup. MeterLine?s cost engine uses the task-specific placements below for automatic comparisons and routing. Eligible options and missing-evidence messages appear in the redesigned report. The labels are judgments based on the cited evaluations or product guidance, with limits spelled out below. The three quality requirements accept frontier only, frontier or balanced, and any evidence-backed tier, respectively.
 
 | Task | Eligible placements | Evidence and limits |
 | --- | --- | --- |

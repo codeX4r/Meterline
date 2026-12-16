@@ -23,9 +23,13 @@ npm start
 
 The current manual estimator requires no environment variables. The production build fetches the project’s Geist fonts from Google Fonts. GitHub Actions runs the verification commands on pushes and pull requests targeting `main`. For a later deployment, select the Next.js preset and use the same build and start commands.
 
-## Live demo and screenshots
+## Current status
 
-The public deployment URL, demo video link and three submission screenshots are pending.
+The redesigned homepage, manual workload editor, and results report are complete and verified locally. Pricing assumptions expand inside each workload. The report presents monthly and annual spend, savings, and their underlying rates. The interface uses CSS motion and honors the system?s reduced-motion preference.
+
+The last redesign verification passed lint, TypeScript, the production build, eight engine tests, and two Playwright tests. The later MeterLine naming correction passed TypeScript and desktop and mobile browser checks. See [TESTS.md](TESTS.md) for coverage and browser setup.
+
+Desktop, mobile, and report screenshots were captured during local QA. The public deployment URL, demo video, and screenshots in the submission repository are pending. Plain-English intake, public report sharing, email capture, and the three customer interviews are also pending.
 
 ## Decisions
 

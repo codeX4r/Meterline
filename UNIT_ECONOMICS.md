@@ -1,6 +1,6 @@
 # Unit economics
 
-This worksheet models a fictional Meterline launch. Contract values, margins, hours, and conversions are assumptions in USD. No sales or channel results have been measured.
+This worksheet models a fictional MeterLine launch. Contract values, margins, hours, and conversions are assumptions in USD. No sales or channel results have been measured. The current MeterLine product estimates costs locally. The scenario assumes later lead capture and commercial follow-up.
 
 ## What a customer is worth
 
@@ -15,7 +15,7 @@ The plan assumes zero paid distribution and values staff time at $75 per hour. T
 | Show HN and follow-up | 6 | 40 | $11.25 | $1,162.50 |
 | Community and targeted outreach | 8 | 30 | $20.00 | $1,600.00 |
 | Newsletter and peer referrals | 4 | 15 | $20.00 | $1,600.00 |
-| Meterline account reviews | 2 | 15 | $10.00 | $1,100.00 |
+| MeterLine account reviews | 2 | 15 | $10.00 | $1,100.00 |
 
 The blended distribution cost is $1,500 ÷ 100 = $15 per report. At a 10% report-to-booked-call rate and a 20% booked-call-to-paid rate, 100 reports yield 10 calls and two customers. Blended acquisition cost including sales and onboarding is $15 ÷ 2% + $600 = $1,350. Gross profit less acquisition is $3,150 per customer. At $375 monthly gross profit per customer, acquisition cost pays back in 3.6 months under these assumptions.
 

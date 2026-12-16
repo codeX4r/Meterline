@@ -1,6 +1,6 @@
 # MeterLine interface
 
-MeterLine is the public-facing name for the Meterline assignment’s LLM cost optimizer. The homepage, editor and report share the same route. The design borrows Credex’s use of green and its emphasis on cost visibility. The example chart uses the local cost engine and a labeled sample workload. Provider names identify pricing coverage.
+MeterLine is the public-facing name for the MeterLine assignment’s LLM cost optimizer. The homepage, editor and report share the same route. The design borrows Credex’s use of green and its emphasis on cost visibility. The example chart uses the local cost engine and a labeled sample workload. Provider names identify pricing coverage.
 
 ## Tokens
 
@@ -27,7 +27,7 @@ The shared tokens live in `src/app/globals.css` and map onto the shadcn Nova var
 
 ## Motion
 
-Micro-interactions use 160ms. Disclosure content enters over 240ms. The report enters over 320ms. The hero and ledger use a 650–700ms opening sequence. Scale and translate animations leave layout geometry stable. The method steps settle on scroll while staying readable. Native hash navigation uses smooth scroll only when the user permits motion. The `prefers-reduced-motion` media query disables the entrance and chart animations.
+Micro-interactions use 160ms. Disclosure content enters over 240ms. The report enters over 320ms. The hero and ledger use a 650–700ms opening sequence. Scale and translate animations leave layout geometry stable. The method steps settle on scroll while staying readable. Same-page anchor navigation uses CSS smooth scrolling when the system?s reduced-motion preference is off. The `prefers-reduced-motion` media query disables the entrance and chart animations.
 
 ## Verification
 

@@ -1,8 +1,10 @@
 # Metrics
 
+Measurement plan for MeterLine. Product analytics and booking events are planned. Local Playwright and Chrome checks measure interface behavior and load performance.
+
 ## North Star
 
-Count qualified optimization calls booked per rolling 30 days. A qualified call is a confirmed booking tied to a completed report, explicit contact consent, and a prospect whose stated workload or savings warrants a capacity or routing conversation. Count one booking per organization per window. Successful bookings measure whether the report helps an engineer take a concrete next step and gives Meterline a plausible opportunity. The expected usage pattern is occasional analysis after an invoice spike, pricing change, or model migration.
+Count qualified optimization calls booked per rolling 30 days. A qualified call is a confirmed booking tied to a completed report, explicit contact consent, and a prospect whose stated workload or savings warrants a capacity or routing conversation. Count one booking per organization per window. Successful bookings measure whether the report helps an engineer take a concrete next step and gives MeterLine a plausible opportunity. The expected usage pattern is occasional analysis after an invoice spike, pricing change, or model migration.
 
 ## Three input metrics
 

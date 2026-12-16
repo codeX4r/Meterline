@@ -1,6 +1,6 @@
 # Landing copy
 
-Draft for the manual estimator. Revisit scope and privacy copy when intake and report sharing ship.
+Current homepage copy for the MeterLine manual estimator. Revisit privacy copy when intake or report sharing ships.
 
 ## Hero headline
 
@@ -14,28 +14,24 @@ See what your AI workloads cost today, then compare model prices, caching, and b
 
 Analyze my LLM costs
 
-## Social proof block
+## Product example
 
-**Mocked example.** A support team could use this report to compare its current text model with a lower-priced candidate before running a quality evaluation. Sample scenario only. No customer endorsement.
+**Spend comparison** shows a labeled sample workload of one million monthly requests using GPT-5.4 and GPT-5.4 mini. At the catalog?s standard text-token rates, estimated monthly spend is $6,500 versus $1,950, for $4,550 in estimated savings.
 
 ## FAQ
 
-### Is my data stored?
+### Where do I find my token counts?
 
-The manual form calculates in your browser. Workload inputs are saved locally so you can pick up where you left off.
+Open your provider’s usage dashboard or logs. Divide total input and billed output tokens by total requests for the same period. Include billed reasoning tokens in your output figure.
 
-### How accurate is this?
+### How accurate is the estimate?
 
-The estimate uses published text-token rates and the volumes you enter. Compare the baseline with your invoice, especially if you already receive cache, batch, or contract discounts. Actual costs depend on your billed token counts and cache hits.
+MeterLine uses published text-token rates and the volumes you enter. Check the baseline against your invoice, especially if you already receive discounts or use different pricing tiers.
 
-### Which models can I compare?
+### What happens to my usage data?
 
-The catalog covers OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, and Groq. You can also keep your current model and estimate savings from batching or caching.
+The calculator runs in your browser. Workload inputs are saved locally so you can pick up where you left off.
 
-### Where do I find my token volumes?
+### Can I use a report to choose a model?
 
-Use your provider's usage dashboard or logs. Divide monthly input and billed output token totals by the corresponding request count. Include billed reasoning tokens in output where applicable.
-
-### Does the report tell me whether a cheaper model is good enough?
-
-It shows the price difference at the same token volumes. Before switching, run representative requests through the candidate and check your acceptance criteria for accuracy, latency, and failure rates.
+Evidence-backed options are a starting point. Run representative requests before switching and check output quality, latency, and failure rates against your own requirements.

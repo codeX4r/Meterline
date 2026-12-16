@@ -1,6 +1,6 @@
 # Customer conversations
 
-Interview worksheet. Zero of the three required conversations are documented here.
+Recruiting and interview worksheet for MeterLine. All three required conversations are pending. The redesigned manual estimator is ready for observed sessions.
 
 ## Recruiting plan
 

@@ -39,6 +39,12 @@ Run `npm run test:e2e` for the MeterLine browser suite. The tests cover the resp
 
 Verified against the production build in Playwright on 2026-12-17. Keyboard CTA, add, undo and submit passed. Reload restored both workloads including the fractional hit assumption. The invalid request field received focus and displayed inline feedback. At 375px the page had no horizontal overflow. The analyzer and populated report had zero axe violations at desktop width, and the browser reported no console errors during the final run.
 
+### Redesign verification
+
+The redesign passed lint, type-checking, the production build, eight engine tests, and two Playwright tests. Playwright covered keyboard menu and FAQ operation, workload editing and reload, validation focus, report totals, and layout at the six listed widths. Axe reported zero violations in the tested flow. Browser checks confirmed that the chart animation is disabled when reduced motion is enabled. After the MeterLine naming correction, TypeScript and desktop and mobile wordmark and title checks passed.
+
+A single unthrottled local production Chrome trace recorded 385 ms LCP and 0.00 CLS. Deployed Lighthouse measurements remain pending.
+
 ### Later milestone
 
 Add AI-output validation tests once intake exists. The final assignment requires at least two such tests in addition to the cost-engine cases.

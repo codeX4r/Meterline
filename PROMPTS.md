@@ -1,6 +1,6 @@
 # Plain-English intake prompts
 
-Proposed version 1. The current analyzer uses manual entry. This prompt and contract have not been run against a provider.
+Proposed version 1. The current MeterLine analyzer uses manual entry with a browser-local draft. Plain-English intake remains planned. This prompt and contract have not been run against a provider.
 
 ## System prompt
 

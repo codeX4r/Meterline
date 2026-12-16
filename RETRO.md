@@ -1,6 +1,6 @@
 # Retrospective
 
-Working draft based on the first implementation milestone and the recorded verification. Complete all five answers at 150–400 words each when the build is finished.
+Working draft updated through the Day 1 and Day 2 implementation and the MeterLine redesign. Complete all five answers at 150–400 words each when the build is finished.
 
 ## 1. Hardest bug and investigation
 
@@ -18,7 +18,7 @@ Pending the first recorded intake experiment. Capture one real test input, its e
 
 ## 4. AI coding tool use
 
-Codex helped audit the brief against the repository, check published API prices, implement the manual analyzer and a deterministic engine, add the overlap regression test, and draft project documentation. Codex's first attempt to remove the Node module warning caused a production module-resolution error, which surfaced during the build and was corrected. The applicant still needs to add their own account of which outputs they independently verified, what they withheld or distrusted, and an error they personally caught.
+Codex helped audit the brief against the repository, check published API prices, implement the manual analyzer and a deterministic engine, add the overlap regression test, and draft project documentation. For the redesign, Codex also reviewed browser screenshots and built Playwright coverage. The first full-page mobile capture exposed a blank method section caused by fully transparent scroll entrances. The revised animation keeps the text visible before and during its entrance. Codex's first attempt to remove the Node module warning caused a production module-resolution error, which surfaced during the build and was corrected. The applicant still needs to add their own account of which outputs they independently verified, what they withheld or distrusted, and an error they personally caught.
 
 ## 5. Self-ratings
 

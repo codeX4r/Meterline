@@ -243,7 +243,7 @@ function WorkloadFields({
       .join(" ");
     return (
       <div key={field.name} className="min-w-0 text-sm">
-        <label htmlFor={id} className="font-medium">
+        <label htmlFor={id} className="block font-medium sm:min-h-12">
           {field.label}
         </label>
         <input

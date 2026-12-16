@@ -1,4 +1,4 @@
-# Meterline Optimizer architecture
+# MeterLine Optimizer architecture
 
 ## Implemented on Days 1 and 2
 
@@ -16,6 +16,8 @@ flowchart LR
 
 The homepage CTA jumps to the analyzer. The editor and report form one interactive subtree under a Suspense boundary, while the surrounding page is prerendered. After the client is available, the editor validates and loads a local draft. Add, edit and remove save the current rows immediately. Calculation validates all rows together, focuses the first error if needed, and replaces the in-memory report on success. Workload values stay on their browser origin. The estimator makes no provider API calls.
 
+The redesign keeps navigation, the editor, and the results on the homepage. A small client component handles the mobile navigation disclosure. The sample chart is rendered from a fixed workload using the same engine as the editor. The Nova theme and CSS motion are documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
+
 The catalog maps provider and model identifiers to USD text rates, supported token limits, dated pricing and capability sources, and explicit cache/batch availability. Quality evidence is a separate mapping by task. Automatic switching requires a cheaper standard-rate candidate whose task tier and token limits match. Manual comparisons remain available and surface missing evidence.
 
 ### Cost calculation
@@ -25,7 +27,7 @@ The catalog maps provider and model identifiers to USD text rates, supported tok
 3. Price the user?s batch-eligible share at verified batch rates. If those rates are unknown, keep the requests online.
 4. Apply cache to the remaining online volume. Repeated-prefix tokens and the hit rate are separate inputs. Model the applicable online cache read and write rates and skip cache changes whose write cost would offset the savings. The forecast assumes writes for eligible misses where the provider bills writes. Batch uses uncached rates even where batch-specific cache discounts exist.
 5. If the user supplies an eligible online routing share, substitute a cheaper evidence-backed small model for that share. Subtract the net primary online cost displaced, including the cache savings removed, and substitute uncached routing cost. Leave eligible traffic on the primary model when the alternative costs more or lacks evidence.
-6. Apply the optional assumed Meterline 20% commitment to the remaining scenario spend. Sum line totals before display rounding. Annual figures multiply monthly estimates by 12.
+6. Apply the optional assumed MeterLine 20% commitment to the remaining scenario spend. Sum line totals before display rounding. Annual figures multiply monthly estimates by 12.
 
 The same average input and billable output tokens apply to each traffic class. Split lines across substantial volume, token, cache, latency or price-band differences. [Pricing sources](PRICING_SOURCES.md) ? [Model tiers](MODEL_TIERS.md) ? [Tests](TESTS.md)
 
