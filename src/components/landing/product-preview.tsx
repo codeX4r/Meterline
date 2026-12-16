@@ -1,7 +1,6 @@
 
 import {
   ArrowDownRight,
-  ArrowUpRight,
   BrainCircuit,
   ChartNoAxesCombined,
   CircleDollarSign,
@@ -33,7 +32,7 @@ const workloads = [
 
 export default function ProductPreview() {
   return (
-    <section className="mx-auto max-w-6xl px-6 pb-28 md:px-12">
+    <section id="features" className="mx-auto max-w-6xl px-6 pb-28 md:px-12">
       <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-2xl shadow-black/40">
         <div className="flex items-center justify-between border-b border-white/10 px-6 py-5">
           <div>

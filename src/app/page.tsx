@@ -2,6 +2,7 @@
 import Navbar from "@/components/landing/navbar";
 import Hero from "@/components/landing/hero";
 import ProductPreview from "@/components/landing/product-preview";
+import WorkloadAnalyzer from "@/components/landing/workload-analyzer";
 
 export default function Home() {
   return (
@@ -9,6 +10,8 @@ export default function Home() {
       <Navbar />
 
       <Hero />
+
+        <WorkloadAnalyzer />
 
       <ProductPreview />
 
