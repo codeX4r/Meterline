@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Meterline Optimizer | LLM Cost Analyzer",
+  title: "MeterLine | LLM Cost Optimizer",
   description: "Compare estimated LLM API spend and calculate savings across your text workloads.",
 };
 

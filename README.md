@@ -1,6 +1,6 @@
-# Meterline Optimizer
+# MeterLine
 
-Estimate the cost of LLM API workloads and see which changes could reduce spend. Meterline Optimizer is for developers and engineering leads who need to compare model prices, batching, caching and routing before changing their stack.
+MeterLine helps developers and engineering leads estimate LLM API spend and compare model prices, batching, caching, and routing before changing their stack.
 
 ## Quick start
 
@@ -35,4 +35,4 @@ The public deployment URL, demo video link and three submission screenshots are 
 4. **Keep forecast token volumes fixed.** The same inputs make cost differences reproducible. Model tokenizers and billed reasoning can change the real bill.
 5. **Price batch and online traffic separately.** Routing replaces the applicable net online cost and the optional commitment applies last. A separate batch-cache forecast needs batch-specific usage assumptions.
 
-[Architecture](ARCHITECTURE.md) · [Pricing sources](PRICING_SOURCES.md) · [Quality placements](MODEL_TIERS.md) · [Tests](TESTS.md) · [Build log](BUILD_LOG.md)
+[Design system](DESIGN_SYSTEM.md) · [Architecture](ARCHITECTURE.md) · [Pricing sources](PRICING_SOURCES.md) · [Quality placements](MODEL_TIERS.md) · [Tests](TESTS.md) · [Build log](BUILD_LOG.md)

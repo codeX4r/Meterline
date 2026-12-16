@@ -29,6 +29,8 @@ The zero-hit assertion failed against the original estimator with $2,304 in unex
 
 ## Browser hand calculation
 
+Run `npm run test:e2e` for the MeterLine browser suite. The tests cover the responsive navigation at 360, 390, 768, 1024, 1440, and 1920px and exercise the published equivalence scenario, validation, local draft reload, keyboard focus, and axe. In the editor, expand **Pricing assumptions** to enter cache and batch inputs. Browser setup is documented in the [design system](DESIGN_SYSTEM.md).
+
 1. Start the production server with `npm start` and select **Analyze my LLM costs** on the homepage.
 2. Keep GPT-5.4 as the current model and manually choose GPT-5.4 mini. Set task to code generation and quality to good enough. Enter 1,000,000 requests, 2,000 average input tokens, 100 output tokens, 64% repeated input, 78.125% estimated hits on that prefix, and 50% batch eligibility. Leave routing and commitment off.
 3. The line uses 2,000M input and 100M output tokens. The baseline is $6,500 and the comparison model’s standard estimate is $1,950. Batch saves $487.50 on half the volume. Of the 1,000M online input tokens, 500M hit the cache, saving $337.50. This yields $1,125 scenario spend and $5,375 monthly savings.

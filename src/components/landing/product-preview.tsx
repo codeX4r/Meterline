@@ -1,124 +1,99 @@
+import { ArrowDownRight, ChartNoAxesColumnIncreasing } from "lucide-react";
+import { estimateReport } from "@/lib/cost-engine";
 
-import {
-  ArrowDownRight,
-  BrainCircuit,
-  ChartNoAxesCombined,
-  CircleDollarSign,
-} from "lucide-react";
+const request = {
+  currentModel: "gpt-5.4",
+  comparisonModel: "gpt-5.4-mini",
+  requests: 1_000_000,
+  inputTokens: 2_000,
+  outputTokens: 100,
+  task: "code",
+  quality: "balanced",
+  prefixPercent: 0,
+  cacheHitPercent: 0,
+  batchPercent: 0,
+  routingPercent: 0,
+  committed: false,
+} as const;
 
-const workloads = [
-  {
-    name: "Customer support",
-    model: "GPT-4 class",
-    current: "$420",
-    optimized: "$168",
-    saving: "60%",
-  },
-  {
-    name: "Text classification",
-    model: "GPT-4 class",
-    current: "$180",
-    optimized: "$42",
-    saving: "77%",
-  },
-  {
-    name: "Daily summaries",
-    model: "Claude class",
-    current: "$260",
-    optimized: "$130",
-    saving: "50%",
-  },
-];
+const example = estimateReport([request]);
+const usd = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
+});
 
 export default function ProductPreview() {
+  const columns = [
+    { title: "Current", model: "GPT-5.4", amount: example.currentMonthly },
+    {
+      title: "Scenario",
+      model: "GPT-5.4 mini",
+      amount: example.optimizedMonthly,
+    },
+  ];
+  const scale = Math.ceil(example.currentMonthly / 2_000) * 2_000;
+
   return (
-    <section id="features" className="mx-auto max-w-6xl px-6 pb-28 md:px-12">
-      <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-2xl shadow-black/40">
-        <div className="flex items-center justify-between border-b border-white/10 px-6 py-5">
-          <div>
-            <p className="font-semibold text-white">Optimization overview</p>
-            <p className="mt-1 text-xs text-slate-400">
-              Example monthly workload analysis
-            </p>
-          </div>
-          <span className="rounded-full border border-teal-400/20 bg-teal-400/10 px-3 py-1 text-xs text-teal-300">
-            Preview
+    <figure
+      id="example"
+      tabIndex={-1}
+      className="ledger rise-in"
+      aria-labelledby="example-title"
+    >
+      <figcaption className="ledger-header">
+        <div className="flex items-center gap-3">
+          <span className="ledger-icon">
+            <ChartNoAxesColumnIncreasing size={18} aria-hidden="true" />
           </span>
-        </div>
-
-        <div className="grid gap-4 p-6 md:grid-cols-3">
-          <div className="rounded-xl border border-white/10 bg-slate-800/70 p-5">
-            <CircleDollarSign className="mb-4 text-slate-400" />
-            <p className="text-sm text-slate-400">Current monthly spend</p>
-            <p className="mt-2 text-3xl font-bold text-white">$860</p>
-          </div>
-
-          <div className="rounded-xl border border-white/10 bg-slate-800/70 p-5">
-            <ChartNoAxesCombined className="mb-4 text-teal-400" />
-            <p className="text-sm text-slate-400">Optimized monthly spend</p>
-            <p className="mt-2 text-3xl font-bold text-white">$340</p>
-          </div>
-
-          <div className="rounded-xl border border-teal-400/20 bg-teal-400/10 p-5">
-            <BrainCircuit className="mb-4 text-teal-400" />
-            <p className="text-sm text-teal-200">Potential monthly savings</p>
-            <p className="mt-2 text-3xl font-bold text-teal-300">
-              $520
-            </p>
-            <p className="mt-2 text-xs text-teal-200">
-              60.5% estimated reduction
-            </p>
+          <div>
+            <strong id="example-title">Spend comparison</strong>
+            <p>Example workload</p>
           </div>
         </div>
-
-        <div className="px-6 pb-6">
-          <h3 className="mb-4 font-semibold text-white">
-            Workload breakdown
-          </h3>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-137.5 text-left text-sm">
-              <thead className="border-b border-white/10 text-slate-400">
-                <tr>
-                  <th className="py-3 font-medium">Workload</th>
-                  <th className="py-3 font-medium">Current</th>
-                  <th className="py-3 font-medium">Optimized</th>
-                  <th className="py-3 font-medium">Savings</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {workloads.map((item) => (
-                  <tr
-                    key={item.name}
-                    className="border-b border-white/5 text-slate-300"
-                  >
-                    <td className="py-4">
-                      <p className="font-medium text-white">{item.name}</p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {item.model}
-                      </p>
-                    </td>
-                    <td className="py-4">{item.current}</td>
-                    <td className="py-4">{item.optimized}</td>
-                    <td className="py-4">
-                      <span className="flex items-center gap-1 text-teal-400">
-                        <ArrowDownRight size={15} />
-                        {item.saving}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <span className="ledger-unit">USD / month</span>
+      </figcaption>
+      <div className="ledger-graph">
+        <div className="ledger-axis" aria-hidden="true">
+          {[scale, scale * 0.75, scale * 0.5, scale * 0.25, 0].map((amount) => (
+            <span key={amount}>{amount ? `$${amount / 1000}k` : "$0"}</span>
+          ))}
+        </div>
+        <div className="ledger-plot">
+          <div className="ledger-grid" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
           </div>
+          {columns.map(({ title, model, amount }) => (
+            <div className="ledger-series" key={title}>
+              <div
+                className="ledger-bar-area"
+                style={{ height: `${(amount / scale) * 100}%` }}
+              >
+                <span className="ledger-amount">{usd.format(amount)}</span>
+                <div className="ledger-bar" aria-hidden="true" />
+              </div>
+              <div className="ledger-series-label">
+                <strong>{title}</strong>
+                <span>{model}</span>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
-
-      <p className="mt-4 text-center text-xs text-slate-500">
-        Illustrative example only. Actual savings depend on workload,
-        model pricing and quality requirements.
+      <div className="ledger-footer">
+        <div>
+          <p className="ledger-caption">Estimated monthly savings</p>
+          <p className="ledger-total">{usd.format(example.monthlySavings)}</p>
+        </div>
+        <ArrowDownRight size={27} strokeWidth={1.5} aria-hidden="true" />
+      </div>
+      <p className="ledger-footnote">
+        Sample estimate for 1M requests per month at published text-token rates.
       </p>
-    </section>
+    </figure>
   );
 }

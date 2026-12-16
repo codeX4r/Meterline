@@ -4,11 +4,11 @@ Draft for the manual estimator. Revisit scope and privacy copy when intake and r
 
 ## Hero headline
 
-Find where your LLM bill can shrink
+Make every token count.
 
 ## Hero subheadline
 
-Compare model prices, caching, and batch rates with your own token volumes. See estimated monthly savings and the published prices behind them.
+See what your AI workloads cost today, then compare model prices, caching, and batch rates before you change a thing.
 
 ## Primary CTA
 
@@ -22,7 +22,7 @@ Analyze my LLM costs
 
 ### Is my data stored?
 
-The manual form calculates in your browser. The current app has no report storage or email form, and the form values reset when you reload.
+The manual form calculates in your browser. Workload inputs are saved locally so you can pick up where you left off.
 
 ### How accurate is this?
 
@@ -30,7 +30,7 @@ The estimate uses published text-token rates and the volumes you enter. Compare 
 
 ### Which models can I compare?
 
-The current version supports OpenAI GPT-5.4 and GPT-5.4 mini. You can also keep your current model and estimate savings from batching or caching.
+The catalog covers OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, and Groq. You can also keep your current model and estimate savings from batching or caching.
 
 ### Where do I find my token volumes?
 

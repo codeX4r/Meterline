@@ -1,31 +1,185 @@
-
 import { Suspense } from "react";
-import Navbar from "@/components/landing/navbar";
+import {
+  ArrowDown,
+  ArrowUpRight,
+  Database,
+  ScanLine,
+  SlidersHorizontal,
+  ShieldCheck,
+  Plus,
+  Minus,
+} from "lucide-react";
+import Navbar, { Brand } from "@/components/landing/navbar";
 import Hero from "@/components/landing/hero";
-import ProductPreview from "@/components/landing/product-preview";
 import WorkloadAnalyzer from "@/components/landing/workload-analyzer";
+import { providers } from "@/lib/model-registry";
+
+const steps = [
+  {
+    title: "Start with your usage",
+    detail:
+      "Bring your monthly request count and average input and billable output tokens.",
+    icon: Database,
+  },
+  {
+    title: "Build a scenario",
+    detail:
+      "Compare models and estimate the impact of batching, caching, and routing.",
+    icon: SlidersHorizontal,
+  },
+  {
+    title: "Read the difference",
+    detail:
+      "See monthly and annual estimates, with each change and its pricing source shown.",
+    icon: ScanLine,
+  },
+];
+
+const questions = [
+  [
+    "Where do I find my token counts?",
+    "Open your provider’s usage dashboard or logs. Divide total input and billed output tokens by total requests for the same period. Include billed reasoning tokens in your output figure.",
+  ],
+  [
+    "How accurate is the estimate?",
+    "MeterLine uses published text-token rates and the volumes you enter. Check the baseline against your invoice, especially if you already receive discounts or use different pricing tiers.",
+  ],
+  [
+    "What happens to my usage data?",
+    "The calculator runs in your browser. Workload inputs are saved locally so you can pick up where you left off.",
+  ],
+  [
+    "Can I use a report to choose a model?",
+    "Evidence-backed options are a starting point. Run representative requests before switching and check output quality, latency, and failure rates against your own requirements.",
+  ],
+];
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-[#080F1C]">
-      <a href="#analyzer" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-teal-400 focus:p-3 focus:text-slate-950">Skip to the analyzer</a>
+    <>
+      <a href="#analyzer" className="skip-link">
+        Skip to the analyzer
+      </a>
       <Navbar />
+      <main>
+        <Hero />
+        <section
+          aria-label="Supported pricing providers"
+          className="provider-strip"
+        >
+          <div className="site-shell provider-layout">
+            <p>Pricing coverage</p>
+            <ul>
+              {Object.values(providers).map((provider) => (
+                <li key={provider}>{provider}</li>
+              ))}
+            </ul>
+          </div>
+        </section>
 
-      <Hero />
+        <section
+          id="method"
+          tabIndex={-1}
+          className="site-shell method-section"
+          aria-labelledby="method-title"
+        >
+          <div className="section-intro">
+            <h2 id="method-title">From usage to a decision.</h2>
+            <a href="#analyzer" className="action action-link">
+              Try the analyzer <ArrowDown size={16} aria-hidden="true" />
+            </a>
+          </div>
+          <ol className="method-steps">
+            {steps.map(({ title, detail, icon: Icon }, index) => (
+              <li className="scroll-reveal" key={title}>
+                <div className="step-top">
+                  <Icon size={22} strokeWidth={1.65} aria-hidden="true" />
+                  <span>0{index + 1}</span>
+                </div>
+                <h3>{title}</h3>
+                <p>{detail}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
 
-      <section id="analyzer" aria-labelledby="analyzer-title" className="mx-auto max-w-6xl scroll-mt-8 px-4 pb-24 sm:px-6 md:px-12">
-        <h2 id="analyzer-title" className="text-3xl font-bold text-white">Analyze your LLM costs</h2>
-        <p className="mt-2 text-slate-300">Estimate current spend and savings across your text workloads.</p>
-        <Suspense fallback={<p className="mt-6 text-slate-300">Loading workload form…</p>}>
-          <WorkloadAnalyzer />
-        </Suspense>
-      </section>
+        <section
+          id="analyzer"
+          aria-labelledby="analyzer-title"
+          className="workspace-surface"
+        >
+          <div className="site-shell workspace-layout">
+            <div className="workspace-intro">
+              <h2 id="analyzer-title">
+                Analyze your
+                <br className="hidden lg:block" /> LLM costs.
+              </h2>
+              <p>
+                Enter one workload for each model or task you want to compare.
+                Use averages from your provider’s usage dashboard.
+              </p>
+              <div className="privacy-note">
+                <ShieldCheck size={19} aria-hidden="true" />
+                <span>Your draft stays in this browser.</span>
+              </div>
+            </div>
+            <Suspense
+              fallback={
+                <div
+                  className="workbench-panel workspace-placeholder"
+                  role="status"
+                >
+                  <p>Loading workload editor…</p>
+                  <div aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </div>
+                </div>
+              }
+            >
+              <WorkloadAnalyzer />
+            </Suspense>
+          </div>
+        </section>
 
-      <ProductPreview />
-
-      <footer className="border-t border-white/10 px-6 py-8 text-center text-sm text-slate-500">
-        © 2026 Meterline. Optimize smarter. Spend less.
+        <section
+          id="faq"
+          tabIndex={-1}
+          className="site-shell faq-layout"
+          aria-labelledby="faq-title"
+        >
+          <h2 id="faq-title">Good to know.</h2>
+          <div className="faq-list">
+            {questions.map(([question, answer]) => (
+              <details key={question}>
+                <summary>
+                  {question}
+                  <Plus size={19} className="faq-open" aria-hidden="true" />
+                  <Minus size={19} className="faq-close" aria-hidden="true" />
+                </summary>
+                <p>{answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+      </main>
+      <footer className="site-footer">
+        <div className="site-shell footer-layout">
+          <div>
+            <Brand light />
+            <p>Understand your LLM spend.</p>
+          </div>
+          <a href="#analyzer" className="action action-light">
+            Open analyzer <ArrowUpRight size={16} aria-hidden="true" />
+          </a>
+        </div>
+        <div className="site-shell footer-end">
+          <span>© 2026 MeterLine</span>
+          <a href="#method">How it works</a>
+          <a href="#faq">FAQ</a>
+        </div>
       </footer>
-    </main>
+    </>
   );
 }
