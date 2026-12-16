@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "lenis/dist/lenis.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -116,9 +117,11 @@
   --gutter: clamp(1.25rem, 4vw, 3rem);
   --section-space: clamp(3.5rem, 7vw, 6.5rem);
   --micro: 160ms;
+  --hover: 190ms;
   --transition: 240ms;
   --entrance: 650ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .dark {
@@ -244,7 +247,9 @@
   border-radius: 8px;
   color: var(--mint);
   background: var(--primary);
+  transition: transform var(--hover) var(--ease-out);
 }
+.brand:hover .brand-mark { transform: translateY(-1px); }
 .brand-mark i {
   width: 3px;
   border-radius: 3px;
@@ -269,6 +274,30 @@
   text-underline-offset: 0.35em;
   transition: text-decoration-color var(--micro);
 }
+.nav-links a {
+  position: relative;
+  padding-block: 0.45rem;
+  text-decoration: none;
+}
+.nav-links a::after {
+  position: absolute;
+  right: 0;
+  bottom: 0.1rem;
+  left: 0;
+  height: 1px;
+  content: "";
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--hover) var(--ease-out);
+}
+.nav-links a:hover::after,
+.nav-links a:focus-visible::after { transform: scaleX(1); }
+body:has(#method:target) .nav-links a[href="#method"]::after,
+body:has(#example:target) .nav-links a[href="#example"]::after,
+body:has(#faq:target) .nav-links a[href="#faq"]::after {
+  transform: scaleX(1);
+}
 .nav-links a:hover,
 .footer-end a:hover {
   text-decoration-color: currentColor;
@@ -288,6 +317,17 @@
   border: 1px solid var(--border);
   border-radius: 0.65rem;
   cursor: pointer;
+  transition: border-color var(--hover), background-color var(--hover);
+}
+.mobile-nav summary:hover { border-color: var(--primary); background: var(--accent); }
+.mobile-nav summary svg {
+  grid-area: 1 / 1;
+  transition: opacity var(--micro), transform var(--micro) var(--ease-out);
+}
+.mobile-nav[open] .menu-open,
+.mobile-nav:not([open]) .menu-close {
+  opacity: 0;
+  transform: rotate(-45deg) scale(0.85);
 }
 .mobile-nav summary::-webkit-details-marker,
 .faq-list summary::-webkit-details-marker,
@@ -315,12 +355,22 @@
 .mobile-nav-links a:hover {
   background: var(--accent);
 }
-.mobile-nav[open] .menu-open,
-.mobile-nav:not([open]) .menu-close,
-details[open] .faq-open,
-details:not([open]) .faq-close {
-  display: none;
+.faq-list summary .faq-open,
+.faq-list summary .faq-close {
+  position: absolute;
+  right: 0;
+  transition: opacity var(--micro), transform var(--micro) var(--ease-out);
 }
+.faq-list summary .faq-close,
+details[open] .faq-open {
+  opacity: 0;
+  transform: rotate(-45deg) scale(0.85);
+}
+details[open] .faq-close {
+  opacity: 1;
+  transform: rotate(0) scale(1);
+}
+.faq-list summary { position: relative; padding-right: 2rem; }
 .action {
   min-height: 48px;
   display: inline-flex;
@@ -334,10 +384,19 @@ details:not([open]) .faq-close {
   transition:
     background-color var(--micro),
     color var(--micro),
-    transform var(--micro);
+    transform var(--micro) var(--ease-out),
+    box-shadow var(--hover) var(--ease-standard);
 }
 .action svg {
   flex: none;
+  transition: transform var(--hover) var(--ease-out);
+}
+.action:hover svg { transform: translateX(2px); }
+[data-slot="button"] svg {
+  transition: transform var(--hover) var(--ease-out);
+}
+[data-slot="button"]:hover svg {
+  transform: translateX(1px);
 }
 .action:active {
   transform: translateY(1px);
@@ -348,6 +407,7 @@ details:not([open]) .faq-close {
 }
 .action-primary:hover {
   background: #0e422f;
+  box-shadow: 0 5px 14px -9px #142b2270;
 }
 .nav-cta {
   min-height: 44px;
@@ -395,6 +455,10 @@ details:not([open]) .faq-close {
   font-weight: 580;
   letter-spacing: -0.062em;
   line-height: 0.98;
+  text-wrap: balance;
+}
+.hero-step {
+  opacity: 1;
 }
 .hero-summary {
   max-width: 28rem;
@@ -426,6 +490,9 @@ details:not([open]) .faq-close {
   background: var(--ledger);
   color: #f4f8ef;
   box-shadow: 0 24px 50px -32px #18392c99;
+  transition:
+    box-shadow var(--hover) var(--ease-standard),
+    transform var(--hover) var(--ease-out);
 }
 .ledger-header,
 .ledger-footer {
@@ -608,6 +675,19 @@ details:not([open]) .faq-close {
 .method-steps li {
   border-top: 1px solid var(--input);
   padding-top: 1rem;
+  transition:
+    border-color var(--hover) var(--ease-standard),
+    transform var(--hover) var(--ease-out);
+}
+.method-steps li:hover {
+  border-color: var(--primary);
+  transform: translateY(-2px);
+}
+.step-top svg {
+  transition: transform var(--hover) var(--ease-out);
+}
+.method-steps li:hover .step-top svg {
+  transform: translateY(-2px);
 }
 .step-top {
   display: flex;
@@ -668,6 +748,9 @@ details:not([open]) .faq-close {
   border-radius: 0.95rem;
   box-shadow: 0 16px 36px -28px #142b2255;
   padding: clamp(0.9rem, 2.6vw, 1.8rem);
+  transition:
+    border-color var(--hover) var(--ease-standard),
+    box-shadow var(--hover) var(--ease-standard);
 }
 .workspace-placeholder {
   min-height: 20rem;
@@ -704,7 +787,7 @@ details:not([open]) .faq-close {
   transform: rotate(180deg);
 }
 .estimate-options summary svg {
-  transition: transform var(--transition);
+  transition: transform var(--transition) var(--ease-out);
 }
 .control {
   display: block;
@@ -718,9 +801,42 @@ details:not([open]) .faq-close {
   color: var(--foreground);
   background: var(--card);
   font: inherit;
+  transition:
+    border-color var(--micro) var(--ease-standard),
+    box-shadow var(--micro) var(--ease-standard),
+    background-color var(--micro) var(--ease-standard);
+}
+.control:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 16%, transparent);
+}
+.workbench-panel fieldset {
+  transition:
+    border-color var(--hover) var(--ease-standard),
+    background-color var(--hover) var(--ease-standard);
+}
+.workbench-panel fieldset:focus-within {
+  border-color: color-mix(in srgb, var(--primary) 60%, var(--border));
 }
 .control[aria-invalid="true"] {
   border-color: var(--destructive);
+}
+.workbench-panel input[type="checkbox"] {
+  transition: transform var(--micro) var(--ease-out);
+}
+.workbench-panel input[type="checkbox"]:active { transform: scale(0.94); }
+.report-enter table tbody tr {
+  transition: background-color var(--micro) var(--ease-standard);
+}
+.report-enter table tbody tr:hover { background-color: var(--muted); }
+.report-enter section.rounded-lg {
+  transition:
+    border-color var(--hover) var(--ease-standard),
+    box-shadow var(--hover) var(--ease-standard);
+}
+.report-enter section.rounded-lg:hover {
+  border-color: var(--input);
+  box-shadow: 0 8px 20px -18px #142b2260;
 }
 .report-highlight {
   background: var(--ledger);
@@ -749,9 +865,18 @@ details:not([open]) .faq-close {
 }
 .faq-list details {
   border-bottom: 1px solid var(--border);
+  transition: border-color var(--hover) var(--ease-standard);
+}
+.faq-list details:hover,
+.faq-list details[open] {
+  border-color: var(--input);
 }
 .faq-list summary {
   min-height: 62px;
+  transition: color var(--hover) var(--ease-standard);
+}
+.faq-list summary:hover {
+  color: var(--primary);
 }
 .faq-list summary svg {
   flex: none;
@@ -760,6 +885,7 @@ details:not([open]) .faq-close {
 .faq-list details p {
   max-width: 61ch;
   padding: 0 2rem 1rem 0;
+  transform-origin: top;
 }
 .site-footer {
   background: var(--ledger);
@@ -796,6 +922,18 @@ details:not([open]) .faq-close {
   .rise-in {
     animation: rise-in var(--entrance) var(--ease-out) both;
   }
+  .site-header {
+    animation: rise-in 420ms var(--ease-out) both;
+  }
+  .hero-step {
+    opacity: 0;
+    animation: rise-in 520ms var(--ease-out) both;
+  }
+  .hero-step-1 { animation-delay: 60ms; }
+  .hero-step-2 { animation-delay: 130ms; }
+  .hero-step-3 { animation-delay: 210ms; }
+  .hero-step-4 { animation-delay: 290ms; }
+  .hero-step-5 { animation-delay: 350ms; }
   .ledger.rise-in {
     animation-delay: 90ms;
   }
@@ -813,6 +951,9 @@ details:not([open]) .faq-close {
   .estimate-options[open] > div,
   .mobile-nav[open] > div {
     animation: rise-in var(--transition) var(--ease-out) both;
+  }
+  .field-error {
+    animation: error-arrive 180ms var(--ease-out) both;
   }
   @supports (animation-timeline: view()) {
     .scroll-reveal {
@@ -839,6 +980,10 @@ details:not([open]) .faq-close {
   to {
     transform: translateY(0);
   }
+}
+@keyframes error-arrive {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 @keyframes ledger-grow {
   from {
@@ -870,6 +1015,25 @@ details:not([open]) .faq-close {
   }
   .workspace-intro > p {
     max-width: 55ch;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .brand:hover .brand-mark,
+  .scroll-parallax,
+  .method-steps li:hover,
+  .method-steps li:hover .step-top svg,
+  .action:active,
+  .action:hover svg,
+  [data-slot="button"]:hover svg {
+    transform: none !important;
   }
 }
 @media (max-width: 640px) {
@@ -919,4 +1083,18 @@ details:not([open]) .faq-close {
   .method-steps p {
     max-width: 45ch;
   }
+}
+
+/* GSAP owns these transforms while the scroll runtime is active. */
+.scroll-choreography .scroll-reveal,
+.scroll-choreography .ledger.rise-in {
+  animation: none;
+}
+.scroll-choreography .method-steps > li,
+.scroll-choreography .scroll-parallax {
+  transition: border-color var(--hover);
+}
+.scroll-choreography .hero-step {
+  animation: none;
+  opacity: 1;
 }

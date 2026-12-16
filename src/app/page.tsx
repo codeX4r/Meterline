@@ -84,7 +84,9 @@ export default function Home() {
           aria-labelledby="method-title"
         >
           <div className="section-intro">
-            <h2 id="method-title">From usage to a decision.</h2>
+            <h2 id="method-title" className="scroll-reveal">
+              From usage to a decision.
+            </h2>
             <a href="#analyzer" className="action action-link">
               Try the analyzer <ArrowDown size={16} aria-hidden="true" />
             </a>
@@ -110,7 +112,7 @@ export default function Home() {
         >
           <div className="site-shell workspace-layout">
             <div className="workspace-intro">
-              <h2 id="analyzer-title">
+              <h2 id="analyzer-title" className="scroll-reveal">
                 Analyze your
                 <br className="hidden lg:block" /> LLM costs.
               </h2>
@@ -149,7 +151,9 @@ export default function Home() {
           className="site-shell faq-layout"
           aria-labelledby="faq-title"
         >
-          <h2 id="faq-title">Good to know.</h2>
+          <h2 id="faq-title" className="scroll-reveal">
+            Good to know.
+          </h2>
           <div className="faq-list">
             {questions.map(([question, answer]) => (
               <details key={question}>
@@ -166,18 +170,22 @@ export default function Home() {
       </main>
       <footer className="site-footer">
         <div className="site-shell footer-layout">
-          <div>
+          <div className="scroll-reveal">
             <Brand light />
             <p>Understand your LLM spend.</p>
           </div>
-          <a href="#analyzer" className="action action-light">
+          <a href="#analyzer" className="action action-light scroll-reveal">
             Open analyzer <ArrowUpRight size={16} aria-hidden="true" />
           </a>
         </div>
         <div className="site-shell footer-end">
-          <span>© 2026 MeterLine</span>
-          <a href="#method">How it works</a>
-          <a href="#faq">FAQ</a>
+          <span className="scroll-reveal">© 2026 MeterLine</span>
+          <a className="scroll-reveal" href="#method">
+            How it works
+          </a>
+          <a className="scroll-reveal" href="#faq">
+            FAQ
+          </a>
         </div>
       </footer>
     </>

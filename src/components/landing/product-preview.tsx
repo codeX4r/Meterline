@@ -1,5 +1,6 @@
 import { ArrowDownRight, ChartNoAxesColumnIncreasing } from "lucide-react";
 import { estimateReport } from "@/lib/cost-engine";
+import ScrollParallax from "./scroll-parallax";
 
 const request = {
   currentModel: "gpt-5.4",
@@ -35,12 +36,13 @@ export default function ProductPreview() {
   const scale = Math.ceil(example.currentMonthly / 2_000) * 2_000;
 
   return (
-    <figure
-      id="example"
-      tabIndex={-1}
-      className="ledger rise-in"
-      aria-labelledby="example-title"
-    >
+    <ScrollParallax>
+      <figure
+        id="example"
+        tabIndex={-1}
+        className="ledger rise-in"
+        aria-labelledby="example-title"
+      >
       <figcaption className="ledger-header">
         <div className="flex items-center gap-3">
           <span className="ledger-icon">
@@ -94,6 +96,7 @@ export default function ProductPreview() {
       <p className="ledger-footnote">
         Sample estimate for 1M requests per month at published text-token rates.
       </p>
-    </figure>
+      </figure>
+    </ScrollParallax>
   );
 }

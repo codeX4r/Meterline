@@ -2,6 +2,7 @@
 
 import { use, useRef, useState, type FormEvent } from "react";
 import { browser } from "react-dom";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   ArrowRight,
   ChevronDown,
@@ -268,7 +269,7 @@ function WorkloadFields({
           </p>
         )}
         {error && (
-          <p id={`${id}-error`} className="mt-1 text-rose-800">
+          <p id={`${id}-error`} className="field-error mt-1 text-rose-800">
             {error}
           </p>
         )}
@@ -391,7 +392,7 @@ function WorkloadFields({
           {comparisonError && (
             <span
               id={`workload-${row.id}-comparison-error`}
-              className="mt-1 block text-rose-800"
+              className="field-error mt-1 block text-rose-800"
             >
               {comparisonError}
             </span>
@@ -528,30 +529,44 @@ export default function WorkloadAnalyzer() {
             {rows.length} {rows.length === 1 ? "workload" : "workloads"}
           </span>
         </div>
-        {rows.map((row, index) => (
-          <WorkloadFields
-            key={row.id}
-            row={row}
-            number={index + 1}
-            errors={errors[row.id]}
-            update={(patch) => {
-              updateRows(
-                rows.map((entry) =>
-                  entry.id === row.id ? { ...entry, ...patch } : entry,
-                ),
-              );
-            }}
-            remove={
-              rows.length < 2
-                ? undefined
-                : () => {
-                    updateRows(rows.filter((entry) => entry.id !== row.id));
-                    setRemoved({ row, index });
-                    addButton.current?.focus();
+        <MotionConfig reducedMotion="user">
+          <AnimatePresence initial={false}>
+            {rows.map((row, index) => (
+              <motion.div
+                key={row.id}
+                layout="position"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -5 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <WorkloadFields
+                  row={row}
+                  number={index + 1}
+                  errors={errors[row.id]}
+                  update={(patch) => {
+                    updateRows(
+                      rows.map((entry) =>
+                        entry.id === row.id ? { ...entry, ...patch } : entry,
+                      ),
+                    );
+                  }}
+                  remove={
+                    rows.length < 2
+                      ? undefined
+                      : () => {
+                          updateRows(
+                            rows.filter((entry) => entry.id !== row.id),
+                          );
+                          setRemoved({ row, index });
+                          addButton.current?.focus();
+                        }
                   }
-            }
-          />
-        ))}
+                />
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </MotionConfig>
         <div className="flex flex-wrap gap-2.5">
           <Button
             ref={addButton}
