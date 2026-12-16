@@ -1,18 +1,36 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { estimateSavings } from "../src/lib/cost-engine.ts";
+import { estimateReport, estimateSavings } from "../src/lib/cost-engine.ts";
+
+const workload = {
+  currentModel: "gpt-5.4",
+  comparisonModel: "gpt-5.4-mini",
+  requests: 1_000_000,
+  inputTokens: 2_000,
+  outputTokens: 100,
+  task: "code",
+  quality: "balanced",
+  prefixPercent: 64,
+  cacheHitPercent: 78.125,
+  batchPercent: 50,
+  routingPercent: 0,
+  committed: false,
+};
+
+const deepseek = {
+  ...workload,
+  currentModel: "deepseek-flash",
+  comparisonModel: "auto",
+  requests: 100_000,
+  inputTokens: 1_000,
+  task: "chat",
+  prefixPercent: 0,
+  cacheHitPercent: 0,
+  batchPercent: 100,
+};
 
 test("model switching, batching, and caching do not double-count savings", () => {
-  const report = estimateSavings({
-    currentModel: "gpt-5.4",
-    comparisonModel: "gpt-5.4-mini",
-    requests: 1_000_000,
-    inputTokens: 2_000,
-    outputTokens: 100,
-    cachedPercent: 50,
-    batchPercent: 50,
-  });
-
+  const report = estimateSavings(workload);
   assert.equal(report.currentMonthly, 6500);
   assert.equal(report.modelSavings, 4550);
   assert.equal(report.batchSavings, 487.5);
@@ -21,4 +39,71 @@ test("model switching, batching, and caching do not double-count savings", () =>
   assert.equal(report.monthlySavings, 5375);
   assert.equal(report.annualSavings, 64_500);
   assert.equal(report.modelSavings + report.batchSavings + report.cacheSavings, report.monthlySavings);
+});
+
+test("repeated-prefix tokens alone do not earn cache savings", () => {
+  const report = estimateSavings({
+    ...workload,
+    comparisonModel: "gpt-5.4",
+    inputTokens: 2_048,
+    prefixPercent: 50,
+    cacheHitPercent: 0,
+    batchPercent: 0,
+  });
+  assert.equal(report.cacheSavings, 0);
+});
+
+test("routing replaces net online cost before the commitment is applied", () => {
+  const report = estimateSavings({ ...workload, task: "extraction", quality: "economy", routingPercent: 20, committed: true });
+  assert.equal(report.batchSavings, 487.5);
+  assert.equal(report.cacheSavings, 337.5);
+  assert.equal(report.routingModel?.label, "Claude Haiku 5.5");
+  assert.equal(report.routingSavings, 102.5);
+  assert.equal(report.committedSavings, 204.5);
+  assert.equal(report.optimizedMonthly, 818);
+  assert.equal(report.currentMonthly - report.optimizedMonthly,
+    report.modelSavings + report.batchSavings + report.cacheSavings + report.routingSavings + report.committedSavings);
+});
+
+test("unverified batch billing keeps DeepSeek requests online at the peak rate", () => {
+  const report = estimateSavings(deepseek);
+  assert.equal(report.currentMonthly, 42);
+  assert.equal(report.optimizedMonthly, 42);
+  assert.equal(report.batchSavings, 0);
+  assert.ok(report.notices.some((notice) => notice.startsWith("Batch skipped")));
+});
+
+test("no eligible savings means zero and no automatic recommendation", () => {
+  const report = estimateSavings({ ...workload, task: "chat", comparisonModel: "auto", prefixPercent: 0, cacheHitPercent: 0, batchPercent: 0 });
+  assert.equal(report.comparisonModel, report.currentModel);
+  assert.equal(report.monthlySavings, 0);
+  assert.equal(report.annualSavings, 0);
+  assert.deepEqual(report.candidates, []);
+  assert.ok(report.notices.some((notice) => notice.startsWith("No automatic switch")));
+});
+
+test("totals add workloads before annualizing and rounding for display", () => {
+  const report = estimateReport([workload, deepseek]);
+  assert.equal(report.lines.length, 2);
+  assert.equal(report.currentMonthly, 6542);
+  assert.equal(report.optimizedMonthly, 1167);
+  assert.equal(report.monthlySavings, 5375);
+  assert.equal(report.currentAnnual, 78_504);
+  assert.equal(report.optimizedAnnual, 14_004);
+  assert.equal(report.annualSavings, 64_500);
+});
+
+test("metered cache writes can outweigh modest read savings", () => {
+  const report = estimateSavings({
+    ...workload, currentModel: "claude-sonnet-5-5", comparisonModel: undefined,
+    prefixPercent: 50, cacheHitPercent: 10, batchPercent: 0,
+  });
+  assert.equal(report.cacheSavings, 0);
+  assert.ok(report.notices.some((notice) => notice.includes("writes offset")));
+});
+
+test("model comparisons reject token counts outside the candidate context", () => {
+  assert.throws(() => estimateSavings({
+    ...workload, comparisonModel: "qwen/qwen3.8-27b", outputTokens: 16_385,
+  }), /output limit/);
 });

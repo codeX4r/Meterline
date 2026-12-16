@@ -1,0 +1,82 @@
+# Meterline Optimizer architecture
+
+## Implemented on Days 1 and 2
+
+```mermaid
+flowchart LR
+    Home["Prerendered Next.js homepage"] --> CTA["Analyze my LLM costs"]
+    CTA --> Form["Client workload editor"]
+    Draft["Versioned localStorage draft"] <-->|Load and save| Form
+    Form --> Validation["Required values and per-model token limits"]
+    Validation --> Engine["Deterministic TypeScript cost engine"]
+    Catalog["Sourced rates and capabilities"] --> Engine
+    Evidence["Task-specific quality evidence"] --> Engine
+    Engine --> Results["Per-line and total savings report"]
+```
+
+The homepage CTA jumps to the analyzer. The editor and report form one interactive subtree under a Suspense boundary, while the surrounding page is prerendered. After the client is available, the editor validates and loads a local draft. Add, edit and remove save the current rows immediately. Calculation validates all rows together, focuses the first error if needed, and replaces the in-memory report on success. Workload values stay on their browser origin. The estimator makes no provider API calls.
+
+The catalog maps provider and model identifiers to USD text rates, supported token limits, dated pricing and capability sources, and explicit cache/batch availability. Quality evidence is a separate mapping by task. Automatic switching requires a cheaper standard-rate candidate whose task tier and token limits match. Manual comparisons remain available and surface missing evidence.
+
+### Cost calculation
+
+1. Baseline prices all requests on the current model at uncached standard rates.
+2. The scenario reprices that token volume on the selected model. Report its signed difference from the baseline.
+3. Price the user?s batch-eligible share at verified batch rates. If those rates are unknown, keep the requests online.
+4. Apply cache to the remaining online volume. Repeated-prefix tokens and the hit rate are separate inputs. Model the applicable online cache read and write rates and skip cache changes whose write cost would offset the savings. The forecast assumes writes for eligible misses where the provider bills writes. Batch uses uncached rates even where batch-specific cache discounts exist.
+5. If the user supplies an eligible online routing share, substitute a cheaper evidence-backed small model for that share. Subtract the net primary online cost displaced, including the cache savings removed, and substitute uncached routing cost. Leave eligible traffic on the primary model when the alternative costs more or lacks evidence.
+6. Apply the optional assumed Meterline 20% commitment to the remaining scenario spend. Sum line totals before display rounding. Annual figures multiply monthly estimates by 12.
+
+The same average input and billable output tokens apply to each traffic class. Split lines across substantial volume, token, cache, latency or price-band differences. [Pricing sources](PRICING_SOURCES.md) ? [Model tiers](MODEL_TIERS.md) ? [Tests](TESTS.md)
+
+### Stack rationale
+
+Next.js keeps the prerendered homepage and future intake and share routes in one deployment. TypeScript gives the form, registry and engine a shared contract. Zod checks the versioned browser draft and is available for later AI-output validation. Native selects and inputs match the existing Tailwind and shadcn theme and expose keyboard controls without an added widget layer. The Node test runner exercises the same engine imported by the client.
+
+### Milestone acceptance checks
+
+| Day | Acceptance check |
+| --- | --- |
+| 1 | The repo documents the live and proposed architecture. A clean Node 22 install, lint, type-check, tests and production build run using README commands, and GitHub Actions defines the same checks for pushes to main. |
+| 1 | Six direct-provider rate cards link to dated pricing and capability sources. Provider exceptions appear in the pricing ledger. Task tiers link to their own evidence. |
+| 1 | The recruiting plan, outreach drafts and 10?15 minute script are ready. Completed notes require three real participants who pay for LLM APIs. |
+| 2 | The homepage CTA opens the multi-line manual analyzer. Add, edit, remove, reload and field validation work. The report explains automatic eligibility and reconciles per-workload and aggregate figures. |
+| 2 | The deterministic engine covers switching, cache, batch, routing and commitment. Automated tests prove overlap math and cover unavailable rates, zero savings and totals. |
+
+## Planned MVP data flow
+
+```mermaid
+flowchart LR
+    Text["Plain-English workload"] --> Intake["Server intake endpoint"]
+    Intake --> Budget["Rate limit and reserve request budget"]
+    Budget --> Provider["One structured LLM call"]
+    Provider --> Schema["Validate against workload schema"]
+    Schema --> Review["Review inferred fields and edit"]
+    Intake -. "Rejected or unavailable" .-> Form["Manual workload form"]
+    Schema -. "Invalid response" .-> Form
+    Review --> Form
+    Form --> Engine["Deterministic cost engine"]
+    Engine --> Report["Show report"]
+    Report --> Save["Save or share"]
+    Save --> Store["Versioned report storage"]
+    Store --> Public["Public URL and social preview"]
+    Report --> Email["Optional email after results"]
+    Email --> Contact["Private lead storage and report email"]
+```
+
+The server intake will extract one or more workload lines and mark inferred fields. Users review them before any calculation. The manual form will remain available through timeouts, rate limits, budget exhaustion, and invalid responses. Both paths will use the same workload schema and cost engine. The engine will use versioned, sourced prices and model-tier rules. Each saved report will preserve the evaluated result and pricing version so public figures stay stable when rates change. The public route will read an allowlisted payload containing models, usage, and savings. Email and company details will live in private lead records.
+
+Use managed Postgres for immutable report snapshots and private leads. A single relational store supports unique report IDs, lead-to-report references and atomic budget reservations without introducing a new service at this scale. Generate the social preview from the public snapshot and cache it by report ID. Keep prompt text out of the public schema and the default operational logs.
+
+## LLM cost and latency controls
+
+The current manual estimator has zero LLM spend. For planned intake, use one server-side structured generation call with a fixed model, input length and token limits, an output token ceiling, and a short request timeout. Keep the API key server-side. Reject oversized and over-limit requests before calling the provider. A failed or timed-out call will return the manual form path without an automatic retry.
+
+Enforce the $5 daily cap with a shared atomic budget reservation before every call. Reserve the worst-case cost at configured input and output limits. Reconcile against confirmed usage and keep the reservation for an ambiguous timeout until billing can be reconciled. Use a dedicated intake key and provider-side hard spend controls where available. If reservation fails or the budget store is unavailable, return the manual form. Measure latency, timeouts, schema failures, and spend from operational metadata without retaining workload descriptions by default.
+
+## At 10,000 reports per day
+
+- Keep manual calculations local and serve the prerendered landing page through the CDN. Track report creation separately from the share of users who call AI intake so those two workloads can scale independently.
+- Use pooled database connections for report writes, an indexed public report ID, and cached public reads and social previews for immutable report versions.
+- Move transactional email to a queue with idempotent jobs and retry limits so a slow email provider cannot delay a report.
+- Keep quota and budget reservations atomic across pooled instances. Load-test intake and report writes with burst traffic. Monitor p95 intake latency, budget denials, report-save failures, and email backlog.

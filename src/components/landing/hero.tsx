@@ -26,10 +26,10 @@ export default function Hero() {
       <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
         <Link
           href="#analyzer"
-          className="flex items-center gap-2 rounded-xl bg-teal-400 px-7 py-4 font-semibold text-slate-950 transition hover:bg-teal-300"
+          className="flex items-center gap-2 rounded-xl bg-teal-400 px-7 py-4 font-semibold text-slate-950 transition-colors hover:bg-teal-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-300"
         >
           Analyze my LLM costs
-          <ArrowRight size={18} />
+          <ArrowRight size={18} aria-hidden="true" />
         </Link>
 
         <a

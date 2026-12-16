@@ -1,63 +1,178 @@
-export const models = {
-  "gpt-5.4": {
-    label: "GPT-5.4",
-    input: 2.5,
-    cachedInput: 0.25,
-    output: 15,
-    source: "https://developers.openai.com/api/docs/models/gpt-5.4",
-  },
-  "gpt-5.4-mini": {
-    label: "GPT-5.4 mini",
-    input: 0.75,
-    cachedInput: 0.075,
-    output: 4.5,
-    source: "https://developers.openai.com/api/docs/models/gpt-5.4-mini",
-  },
-} as const;
+import { modelIds, models, qualityEvidence, type ModelId, type Model, type Quality, type Task } from "./model-registry.ts";
 
-export type ModelId = keyof typeof models;
-export const modelIds = Object.keys(models) as ModelId[];
-export const maxInputTokens = 272_000;
-export const maxOutputTokens = 128_000;
-export const batchMultiplier = 0.5;
-export const batchSource = "https://developers.openai.com/api/docs/guides/batch";
+export const taskLabels = {
+  chat: "Chat",
+  extraction: "Classification / extraction",
+  summarization: "Summarization",
+  code: "Code generation",
+  rag: "RAG / Q&A",
+  agentic: "Agentic / multi-step",
+} satisfies Record<Task, string>;
 
-type Workload = {
+export const qualityLabels = {
+  frontier: "Must stay frontier",
+  balanced: "Good enough is fine",
+  economy: "Cheapest that works",
+} satisfies Record<Quality, string>;
+
+export const maxRequests = 1_000_000_000;
+export const committedDiscount = 0.2;
+const qualityRank: Record<Quality, number> = { economy: 0, balanced: 1, frontier: 2 };
+
+export type Workload = {
   currentModel: ModelId;
-  comparisonModel: ModelId;
+  comparisonModel?: ModelId | "auto";
   requests: number;
   inputTokens: number;
   outputTokens: number;
-  cachedPercent: number;
+  task: Task;
+  quality: Quality;
+  prefixPercent: number;
+  cacheHitPercent: number;
   batchPercent: number;
+  routingPercent: number;
+  committed: boolean;
 };
 
-export function estimateSavings(workload: Workload) {
-  const current = models[workload.currentModel];
-  const comparison = models[workload.comparisonModel];
-  const input = (workload.requests * workload.inputTokens) / 1_000_000;
-  const output = (workload.requests * workload.outputTokens) / 1_000_000;
-  const currentMonthly = input * current.input + output * current.output;
-  const comparisonMonthly = input * comparison.input + output * comparison.output;
-  const batchShare = workload.batchPercent / 100;
-  const cachedShare = workload.cachedPercent / 100;
+export function tokenProblem(model: Model, input: number, output: number) {
+  if (input > (model.maxInput ?? model.context)) return `Input exceeds ${model.label}’s input limit.`;
+  if (model.maxOutput !== null && output > model.maxOutput) return `Output exceeds ${model.label}’s output limit.`;
+  if (input + output > model.context) return `Input and output together exceed ${model.label}’s context window.`;
+  if (model.maxPricedInput !== undefined && input > model.maxPricedInput) {
+    return `This estimate supports ${model.label} up to ${model.maxPricedInput.toLocaleString("en-US")} input tokens per request.`;
+  }
+}
 
-  // Price batch traffic at batch rates. Apply cache savings only to online traffic.
-  const batchSavings = comparisonMonthly * batchShare * (1 - batchMultiplier);
-  const cacheSavings =
-    input * (1 - batchShare) * cachedShare * (comparison.input - comparison.cachedInput);
-  const optimizedMonthly = comparisonMonthly - batchSavings - cacheSavings;
+function validate(workload: Workload) {
+  if (!Number.isSafeInteger(workload.requests) || workload.requests < 1 || workload.requests > maxRequests) {
+    throw new RangeError("Enter a whole monthly request count between 1 and 1 billion.");
+  }
+  if (!Number.isSafeInteger(workload.inputTokens) || workload.inputTokens < 1 ||
+      !Number.isSafeInteger(workload.outputTokens) || workload.outputTokens < 0) {
+    throw new RangeError("Enter whole token counts with at least one input token.");
+  }
+  for (const share of [workload.prefixPercent, workload.cacheHitPercent, workload.batchPercent, workload.routingPercent]) {
+    if (!Number.isFinite(share) || share < 0 || share > 100) throw new RangeError("Shares must be between 0 and 100.");
+  }
+  const problem = tokenProblem(models[workload.currentModel], workload.inputTokens, workload.outputTokens);
+  if (problem) throw new RangeError(problem);
+}
+
+function monthlyFigures(currentMonthly: number, optimizedMonthly: number) {
   const monthlySavings = currentMonthly - optimizedMonthly;
-
   return {
     currentMonthly,
     optimizedMonthly,
     monthlySavings,
+    currentAnnual: currentMonthly * 12,
+    optimizedAnnual: optimizedMonthly * 12,
     annualSavings: monthlySavings * 12,
-    modelSavings: currentMonthly - comparisonMonthly,
+  };
+}
+
+export function estimateSavings(workload: Workload) {
+  validate(workload);
+  const { inputTokens, outputTokens, requests, task, quality } = workload;
+  const input = requests * inputTokens / 1_000_000;
+  const output = requests * outputTokens / 1_000_000;
+  const standardCost = (m: Model) => input * m.input + output * m.output;
+  const currentModel = models[workload.currentModel];
+  const currentMonthly = standardCost(currentModel);
+  const notices: string[] = [];
+  const candidates = modelIds.flatMap((id) => {
+    const model = models[id];
+    const evidence = qualityEvidence[id]?.[task];
+    if (!evidence || qualityRank[evidence.quality] < qualityRank[quality] || tokenProblem(model, inputTokens, outputTokens)) return [];
+    return [{ id, model, evidence, monthly: standardCost(model) }];
+  }).sort((a, b) => a.monthly - b.monthly || a.id.localeCompare(b.id, "en"));
+
+  let selectedId = workload.currentModel;
+  const comparison = workload.comparisonModel;
+  if (comparison === "auto") {
+    const best = candidates[0];
+    if (!best) notices.push("No automatic switch. This catalog has no priced model with matching task evidence, quality and token limits.");
+    else if (best.monthly < currentMonthly) selectedId = best.id;
+    else if (best.id !== selectedId) notices.push("No automatic switch. No evidence-backed option is cheaper at standard rates.");
+  } else if (comparison && comparison !== selectedId) {
+    const problem = tokenProblem(models[comparison], inputTokens, outputTokens);
+    if (problem) throw new RangeError(problem);
+    selectedId = comparison;
+    if (!candidates.some((candidate) => candidate.id === comparison)) {
+      notices.push("Manual comparison only. The selected model lacks catalog evidence for this task and quality requirement.");
+    }
+  }
+
+  const comparisonModel = models[selectedId];
+  const primaryMonthly = standardCost(comparisonModel);
+  const modelSavings = currentMonthly - primaryMonthly;
+
+  const batchShare = comparisonModel.batch.status === "priced" ? workload.batchPercent / 100 : 0;
+  const batchSavings = comparisonModel.batch.status === "priced"
+    ? batchShare * (primaryMonthly - input * comparisonModel.batch.input - output * comparisonModel.batch.output)
+    : 0;
+  if (workload.batchPercent > 0 && comparisonModel.batch.status !== "priced") {
+    notices.push(`Batch skipped. ${comparisonModel.batch.reason}`);
+  }
+
+  const onlineShare = 1 - batchShare;
+  const prefixShare = workload.prefixPercent / 100;
+  const hitShare = workload.cacheHitPercent / 100;
+  const cache = comparisonModel.cache;
+  let cacheSavings = 0;
+  if (prefixShare > 0 && hitShare > 0 && onlineShare > 0) {
+    if (cache.status !== "priced") {
+      notices.push(`Caching skipped. ${cache.reason}`);
+    } else if (cache.minPrefix !== null && Math.floor(inputTokens * prefixShare) < cache.minPrefix) {
+      notices.push(`Caching skipped. The estimated repeated prefix is shorter than the ${cache.minPrefix}-token minimum.`);
+    } else {
+      const readSavings = hitShare * (comparisonModel.input - cache.read);
+      const writePremium = (1 - hitShare) * (cache.write - comparisonModel.input);
+      const eligibleShare = Math.min(prefixShare, Math.max(0, inputTokens - (cache.uncachedTail ?? 0)) / inputTokens);
+      cacheSavings = input * onlineShare * eligibleShare * (readSavings - writePremium);
+      if (cache.minPrefix === null) notices.push("The provider’s minimum cacheable prefix was not verified. This estimate assumes you measured or validated the cache hits.");
+      if (cacheSavings <= 0) {
+        cacheSavings = 0;
+        notices.push("Caching skipped. Estimated cache writes offset the read savings.");
+      }
+    }
+  }
+
+  const onlineNet = primaryMonthly * onlineShare - cacheSavings;
+  const route = workload.routingPercent > 0 && onlineShare > 0
+    ? candidates.find((candidate) =>
+        candidate.id !== selectedId && candidate.model.size === "small" && candidate.monthly * onlineShare < onlineNet)
+    : undefined;
+  const routingSavings = route
+    ? (onlineNet - route.monthly * onlineShare) * workload.routingPercent / 100
+    : 0;
+  if (workload.routingPercent > 0 && !route) {
+    notices.push("No routing savings. There is no remaining online traffic or no cheaper small model with matching evidence and token limits.");
+  }
+
+  const beforeCommit = primaryMonthly - batchSavings - cacheSavings - routingSavings;
+  const committedSavings = workload.committed ? beforeCommit * committedDiscount : 0;
+  return {
+    ...monthlyFigures(currentMonthly, beforeCommit - committedSavings),
+    modelSavings,
     batchSavings,
     cacheSavings,
-    currentModel: current,
-    comparisonModel: comparison,
+    routingSavings,
+    committedSavings,
+    currentModel,
+    comparisonModel,
+    routingModel: route?.model,
+    candidates: candidates.slice(0, 3),
+    notices,
+  };
+}
+
+export function estimateReport(workloads: Workload[]) {
+  const lines = workloads.map(estimateSavings);
+  return {
+    ...monthlyFigures(
+      lines.reduce((sum, line) => sum + line.currentMonthly, 0),
+      lines.reduce((sum, line) => sum + line.optimizedMonthly, 0),
+    ),
+    lines,
   };
 }

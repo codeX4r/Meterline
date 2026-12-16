@@ -1,0 +1,42 @@
+# Tests
+
+Run these from the repo root with Node.js 22.
+
+```bash
+npm ci
+npm run lint
+npm run type-check
+npm test
+npm run build
+```
+
+The Node test runner strips TypeScript types and uses the same deterministic cost engine as the homepage.
+
+| Automated test in [tests/cost-engine.test.mjs](tests/cost-engine.test.mjs) | Coverage |
+| --- | --- |
+| Model switching, batching, and caching do not double-count savings | The model price changes first, then only online traffic contributes cache savings. The lever deltas sum to the report. |
+| Repeated-prefix tokens alone do not earn cache savings | A workload with a 50% repeated prefix and zero hits receives zero cache savings. |
+| Routing replaces net online cost before commitment | Routed traffic replaces the primary price after accounting for cache savings displaced. The commitment is charged on the remaining scenario cost. |
+| Unverified batch billing keeps DeepSeek requests online | A 100% batch-eligible workload gets no batch discount if its rate is unknown. |
+| No eligible savings | Missing task evidence yields no automatic switch and unchanged cost. |
+| Multi-line aggregation | Sums both workloads before rounding or annualizing. |
+| Metered cache writes | Low reuse can make writes cost more than hits save. The engine keeps standard pricing in that case. |
+| Model limits | Manual comparison rejects workloads that exceed the candidate’s output cap. |
+
+### Regression proof
+
+The zero-hit assertion failed against the original estimator with $2,304 in unexpected cache savings. The updated suite passed. Deliberately including batched input in the cache calculation and treating zero hits as full hits made the two targeted tests fail with $675 instead of $337.50 and $2,304 instead of $0. Restoring the implementation returned all eight tests to green.
+
+## Browser hand calculation
+
+1. Start the production server with `npm start` and select **Analyze my LLM costs** on the homepage.
+2. Keep GPT-5.4 as the current model and manually choose GPT-5.4 mini. Set task to code generation and quality to good enough. Enter 1,000,000 requests, 2,000 average input tokens, 100 output tokens, 64% repeated input, 78.125% estimated hits on that prefix, and 50% batch eligibility. Leave routing and commitment off.
+3. The line uses 2,000M input and 100M output tokens. The baseline is $6,500 and the comparison model’s standard estimate is $1,950. Batch saves $487.50 on half the volume. Of the 1,000M online input tokens, 500M hit the cache, saving $337.50. This yields $1,125 scenario spend and $5,375 monthly savings.
+4. Add a DeepSeek Flash workload with 100,000 requests, 1,000 input tokens, 100 output tokens, and 100% batch eligibility. The peak-rate baseline and scenario both cost $42. Batch is skipped because pricing is unverified.
+5. The totals are $6,542 current and $1,167 scenario per month. Monthly savings are $5,375 and annual savings are $64,500. Verify reload persistence, removal and undo. Set requests to zero and verify the label and inline validation focus before correcting the value.
+
+Verified against the production build in Playwright on 2026-12-17. Keyboard CTA, add, undo and submit passed. Reload restored both workloads including the fractional hit assumption. The invalid request field received focus and displayed inline feedback. At 375px the page had no horizontal overflow. The analyzer and populated report had zero axe violations at desktop width, and the browser reported no console errors during the final run.
+
+### Later milestone
+
+Add AI-output validation tests once intake exists. The final assignment requires at least two such tests in addition to the cost-engine cases.
