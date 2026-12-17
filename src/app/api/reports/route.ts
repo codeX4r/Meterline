@@ -1,0 +1,74 @@
+import { z } from "zod";
+import { saveReportSnapshot } from "@/lib/report-service";
+import {
+  reportSaveRequestSchema,
+} from "@/lib/report-schema";
+import {
+  getReportRetentionSeconds,
+  getServerStore,
+  StoreUnavailable,
+} from "@/lib/server-store";
+
+export const runtime = "nodejs";
+
+const MAX_BODY_BYTES = 64_000;
+
+function jsonResponse(body: unknown, status: number) {
+  return Response.json(body, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+export async function POST(request: Request) {
+  const declaredLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+    return jsonResponse({ error: { code: "INPUT_TOO_LARGE", message: "The report payload is too large." } }, 413);
+  }
+
+  let raw: string;
+  try {
+    raw = await request.text();
+  } catch {
+    return jsonResponse({ error: { code: "INVALID_REQUEST", message: "Read the report payload and try again." } }, 400);
+  }
+  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
+    return jsonResponse({ error: { code: "INPUT_TOO_LARGE", message: "The report payload is too large." } }, 413);
+  }
+
+  let parsed: z.infer<typeof reportSaveRequestSchema>;
+  try {
+    parsed = reportSaveRequestSchema.parse(JSON.parse(raw));
+  } catch {
+    return jsonResponse({ error: { code: "INVALID_REQUEST", message: "The report payload is invalid." } }, 400);
+  }
+
+  try {
+    const snapshot = await saveReportSnapshot(
+      parsed.workloads,
+      parsed.lead,
+      parsed.idempotencyKey,
+      {
+        store: getServerStore(),
+        retentionSeconds: getReportRetentionSeconds(),
+      },
+    );
+    const url = new URL(`/reports/${snapshot.reportId}`, request.url).toString();
+    return jsonResponse({ data: { reportId: snapshot.reportId, url } }, 201);
+  } catch (error) {
+    if (error instanceof StoreUnavailable) {
+      return jsonResponse({
+        error: {
+          code: "STORE_UNAVAILABLE",
+          message: "Reports are temporarily unavailable. Try again later.",
+        },
+      }, 503);
+    }
+    return jsonResponse({
+      error: {
+        code: "REPORT_SAVE_FAILED",
+        message: "The report could not be saved. The local report remains available; try again.",
+      },
+    }, 500);
+  }
+}

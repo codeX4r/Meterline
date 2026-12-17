@@ -81,8 +81,11 @@ are rejected before calculation.
 - The route requires `METERLINE_INTAKE_DAILY_BUDGET_USD` and
   `METERLINE_INTAKE_RESERVATION_USD`; it fails closed when either policy is
   absent or invalid.
-- The current per-IP limiter and budget ledger are in-memory and therefore
-  local-only. A shared limiter and atomic budget store are production work.
+- The per-IP limiter and budget ledger use the shared Redis REST adapter with
+  atomic operations. The in-memory adapter is test-only; production fails
+  closed when the shared store is unavailable. The hard daily intake ceiling is
+  $5, and a timeout retains its worst-case reservation because the provider may
+  still have processed it.
 - Timeout, provider, malformed-output, unsupported-model, validation, rate,
   and budget failures return a manual-editor fallback message.
 

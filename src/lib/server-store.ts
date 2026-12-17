@@ -1,0 +1,298 @@
+import { createHash } from "node:crypto";
+import {
+  publicReportSnapshotSchema,
+  type LeadFields,
+  type PublicReportSnapshot,
+} from "./report-schema.ts";
+
+export const DEFAULT_REPORT_RETENTION_SECONDS = 90 * 24 * 60 * 60;
+
+export type RateLimitResult = {
+  allowed: boolean;
+  retryAfterSeconds?: number;
+};
+
+export type ServerStore = {
+  consumeRateLimit(
+    key: string,
+    windowMs: number,
+    maxRequests: number,
+  ): Promise<RateLimitResult>;
+  reserveBudget(
+    day: string,
+    reservationUsd: number,
+    dailyBudgetUsd: number,
+    retentionSeconds: number,
+  ): Promise<boolean>;
+  reconcileBudget(
+    day: string,
+    reservedUsd: number,
+    actualUsd: number,
+  ): Promise<void>;
+  putReportSnapshot(
+    snapshot: PublicReportSnapshot,
+    lead: LeadFields,
+    idempotencyKey: string,
+    retentionSeconds: number,
+  ): Promise<PublicReportSnapshot>;
+  getReportSnapshot(reportId: string): Promise<PublicReportSnapshot | null>;
+};
+
+export class StoreUnavailable extends Error {
+  constructor() {
+    super("The shared Meterline store is unavailable.");
+    this.name = "StoreUnavailable";
+  }
+}
+
+function cents(value: number) {
+  return Math.max(0, Math.round(value * 100));
+}
+
+function safeRetentionSeconds(value: number | undefined) {
+  return Number.isInteger(value) && value && value > 0
+    ? value
+    : DEFAULT_REPORT_RETENTION_SECONDS;
+}
+
+function envNumber(name: string) {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function dayKey(day: string) {
+  return `meterline:budget:${day}`;
+}
+
+function hashKey(value: string) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function validateReportId(reportId: string) {
+  return /^[A-Za-z0-9_-]{24}$/.test(reportId);
+}
+
+const RATE_LIMIT_SCRIPT = `
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+local ttl = redis.call('PTTL', KEYS[1])
+if count > tonumber(ARGV[2]) then return {0, ttl} end
+return {1, ttl}
+`;
+
+const RESERVE_BUDGET_SCRIPT = `
+local current = tonumber(redis.call('GET', KEYS[1]) or '0')
+local reservation = tonumber(ARGV[1])
+local ceiling = tonumber(ARGV[2])
+if current + reservation > ceiling then return 0 end
+redis.call('INCRBY', KEYS[1], reservation)
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+return 1
+`;
+
+const RECONCILE_BUDGET_SCRIPT = `
+local current = tonumber(redis.call('GET', KEYS[1]) or '0')
+local nextValue = math.max(0, current + tonumber(ARGV[1]))
+redis.call('SET', KEYS[1], nextValue, 'KEEPTTL')
+return nextValue
+`;
+
+const PUT_REPORT_SCRIPT = `
+local existing = redis.call('GET', KEYS[1])
+if existing then return existing end
+redis.call('SET', KEYS[2], ARGV[1], 'NX', 'EX', ARGV[4])
+redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[4])
+if ARGV[3] ~= '' then redis.call('SET', KEYS[3], ARGV[3], 'EX', ARGV[4]) end
+return ARGV[2]
+`;
+
+class UpstashRestStore implements ServerStore {
+  private readonly url: string;
+  private readonly token: string;
+
+  constructor(
+    url: string,
+    token: string,
+  ) {
+    this.url = url;
+    this.token = token;
+  }
+
+  private async command(command: string[]): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await fetch(this.url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(command),
+        cache: "no-store",
+      });
+    } catch {
+      throw new StoreUnavailable();
+    }
+
+    if (!response.ok) throw new StoreUnavailable();
+    let payload: { result?: unknown; error?: unknown };
+    try {
+      payload = (await response.json()) as { result?: unknown; error?: unknown };
+    } catch {
+      throw new StoreUnavailable();
+    }
+    if (payload.error !== undefined) throw new StoreUnavailable();
+    return payload.result;
+  }
+
+  async consumeRateLimit(key: string, windowMs: number, maxRequests: number) {
+    const result = (await this.command([
+      "EVAL",
+      RATE_LIMIT_SCRIPT,
+      "1",
+      `meterline:rate:${hashKey(key)}`,
+      String(windowMs),
+      String(maxRequests),
+    ])) as [number, number];
+    const retryAfterSeconds = Math.max(1, Math.ceil(Number(result?.[1] ?? 0) / 1_000));
+    return result?.[0] === 1
+      ? { allowed: true }
+      : { allowed: false, retryAfterSeconds };
+  }
+
+  async reserveBudget(
+    day: string,
+    reservationUsd: number,
+    dailyBudgetUsd: number,
+    retentionSeconds: number,
+  ) {
+    const result = await this.command([
+      "EVAL",
+      RESERVE_BUDGET_SCRIPT,
+      "1",
+      dayKey(day),
+      String(cents(reservationUsd)),
+      String(cents(dailyBudgetUsd)),
+      String(Math.max(retentionSeconds, 172_800)),
+    ]);
+    return result === 1;
+  }
+
+  async reconcileBudget(day: string, reservedUsd: number, actualUsd: number) {
+    // The configured reservation is the safe upper bound when provider usage is
+    // unavailable. Never increase the daily counter during reconciliation.
+    const delta = Math.min(cents(actualUsd), cents(reservedUsd)) - cents(reservedUsd);
+    if (delta === 0) return;
+    await this.command([
+      "EVAL",
+      RECONCILE_BUDGET_SCRIPT,
+      "1",
+      dayKey(day),
+      String(delta),
+    ]);
+  }
+
+  async putReportSnapshot(
+    snapshot: PublicReportSnapshot,
+    lead: LeadFields,
+    idempotencyKey: string,
+    retentionSeconds: number,
+  ) {
+    const validated = publicReportSnapshotSchema.parse(snapshot);
+    const reportKey = `meterline:report:${validated.reportId}`;
+    const idempotencyRedisKey = `meterline:report-idempotency:${hashKey(idempotencyKey)}`;
+    const leadJson = Object.keys(lead).length === 0 ? "" : JSON.stringify(lead);
+    const result = await this.command([
+      "EVAL",
+      PUT_REPORT_SCRIPT,
+      "3",
+      idempotencyRedisKey,
+      reportKey,
+      `meterline:report-lead:${validated.reportId}`,
+      JSON.stringify(validated),
+      validated.reportId,
+      leadJson,
+      String(safeRetentionSeconds(retentionSeconds)),
+    ]);
+    if (typeof result !== "string") throw new StoreUnavailable();
+    if (result === validated.reportId) return validated;
+    const existing = await this.getReportSnapshot(result);
+    if (!existing) throw new StoreUnavailable();
+    return existing;
+  }
+
+  async getReportSnapshot(reportId: string) {
+    if (!validateReportId(reportId)) return null;
+    const value = await this.command(["GET", `meterline:report:${reportId}`]);
+    if (typeof value !== "string") return null;
+    let decoded: unknown;
+    try {
+      decoded = JSON.parse(value);
+    } catch {
+      return null;
+    }
+    const parsed = publicReportSnapshotSchema.safeParse(decoded);
+    return parsed.success ? parsed.data : null;
+  }
+}
+
+export function getServerStore(): ServerStore {
+  const url = process.env.METERLINE_REDIS_REST_URL?.trim();
+  const token = process.env.METERLINE_REDIS_REST_TOKEN?.trim();
+  if (!url || !token) throw new StoreUnavailable();
+  return new UpstashRestStore(url.replace(/\/$/, ""), token);
+}
+
+export function getReportRetentionSeconds() {
+  return safeRetentionSeconds(envNumber("METERLINE_REPORT_RETENTION_SECONDS"));
+}
+
+/** Test-only deterministic adapter. Production always uses getServerStore(). */
+export function createMemoryStoreForTests(): ServerStore {
+  const rate = new Map<string, { startedAt: number; count: number }>();
+  const budget = new Map<string, number>();
+  const reports = new Map<string, PublicReportSnapshot>();
+  const idempotency = new Map<string, string>();
+  return {
+    async consumeRateLimit(key, windowMs, maxRequests) {
+      const now = Date.now();
+      const current = rate.get(key);
+      if (!current || now - current.startedAt >= windowMs) {
+        rate.set(key, { startedAt: now, count: 1 });
+        return { allowed: true };
+      }
+      if (current.count >= maxRequests) {
+        return {
+          allowed: false,
+          retryAfterSeconds: Math.max(1, Math.ceil((windowMs - (now - current.startedAt)) / 1_000)),
+        };
+      }
+      current.count += 1;
+      return { allowed: true };
+    },
+    async reserveBudget(day, reservationUsd, dailyBudgetUsd) {
+      const current = budget.get(day) ?? 0;
+      if (current + reservationUsd > dailyBudgetUsd) return false;
+      budget.set(day, current + reservationUsd);
+      return true;
+    },
+    async reconcileBudget(day, reservedUsd, actualUsd) {
+      const current = budget.get(day) ?? 0;
+      budget.set(day, Math.max(0, current - reservedUsd + Math.min(actualUsd, reservedUsd)));
+    },
+    async putReportSnapshot(snapshot, lead, idempotencyKey) {
+      void lead;
+      const validated = publicReportSnapshotSchema.parse(snapshot);
+      const existingId = idempotency.get(idempotencyKey);
+      if (existingId) return reports.get(existingId) ?? validated;
+      const existing = reports.get(validated.reportId);
+      if (existing) return existing;
+      reports.set(validated.reportId, validated);
+      idempotency.set(idempotencyKey, validated.reportId);
+      return validated;
+    },
+    async getReportSnapshot(reportId) {
+      return reports.get(reportId) ?? null;
+    },
+  };
+}

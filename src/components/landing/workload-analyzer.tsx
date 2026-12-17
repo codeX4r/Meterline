@@ -510,6 +510,7 @@ export default function WorkloadAnalyzer() {
   const [report, setReport] = useState<ReturnType<
     typeof estimateReport
   > | null>(null);
+  const [reportWorkloads, setReportWorkloads] = useState<Workload[]>([]);
   const [storageError, setStorageError] = useState(false);
   const [removed, setRemoved] = useState<{ row: Draft; index: number } | null>(
     null,
@@ -604,6 +605,7 @@ export default function WorkloadAnalyzer() {
   function updateRows(next: Draft[]) {
     setRows(next);
     setReport(null);
+    setReportWorkloads([]);
     setErrors({});
     setStatus("");
     if (reviewRequired) setReviewConfirmed(false);
@@ -657,7 +659,9 @@ export default function WorkloadAnalyzer() {
       return;
     }
 
-    setReport(estimateReport(checked.map(({ workload }) => workload)));
+    const workloads = checked.map(({ workload }) => workload);
+    setReport(workloads.length ? estimateReport(workloads) : null);
+    setReportWorkloads(workloads);
     setStatus("Savings report ready.");
     requestAnimationFrame(() =>
       document.getElementById("report-title")?.focus(),
@@ -873,7 +877,7 @@ export default function WorkloadAnalyzer() {
           {status}
         </p>
       </form>
-      {report && <SavingsReport report={report} />}
+      {report && <SavingsReport report={report} workloads={reportWorkloads} />}
     </div>
   );
 }

@@ -1,5 +1,10 @@
-import { estimateReport, qualityLabels } from "@/lib/cost-engine";
+"use client";
+
+import { useRef, useState, type FormEvent } from "react";
+import { estimateReport, qualityLabels, type Workload } from "@/lib/cost-engine";
 import { catalogChecked, providers } from "@/lib/model-registry";
+import type { LeadFields } from "@/lib/report-schema";
+import { Button } from "@/components/ui/button";
 
 type Report = ReturnType<typeof estimateReport>;
 type Line = Report["lines"][number];
@@ -163,7 +168,34 @@ function PriceLinks({ line }: { line: Line }) {
   );
 }
 
-export default function SavingsReport({ report }: { report: Report }) {
+export default function SavingsReport({ report, workloads }: { report: Report; workloads: Workload[] }) {
+  const [lead, setLead] = useState<LeadFields>({});
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "success" | "error">("idle");
+  const [saveError, setSaveError] = useState("");
+  const [publicUrl, setPublicUrl] = useState("");
+  const idempotencyKey = useRef("");
+
+  async function saveAndShare(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaveState("saving");
+    setSaveError("");
+    if (!idempotencyKey.current) idempotencyKey.current = globalThis.crypto.randomUUID().replaceAll("-", "");
+    try {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workloads, lead, idempotencyKey: idempotencyKey.current }),
+      });
+      const payload = (await response.json()) as { data?: { url?: string }; error?: { message?: string } };
+      if (!response.ok || !payload.data?.url) throw new Error(payload.error?.message ?? "The report could not be saved.");
+      setPublicUrl(payload.data.url);
+      setSaveState("success");
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "The report could not be saved. Try again.");
+      setSaveState("error");
+    }
+  }
+
   return (
     <section
       aria-labelledby="report-title"
@@ -278,6 +310,73 @@ export default function SavingsReport({ report }: { report: Report }) {
         Pricing catalog checked {catalogChecked}. Displayed values are rounded
         to cents after calculation.
       </p>
+      <section className="mt-6 rounded-lg border border-primary/25 bg-accent/40 p-4 sm:p-5" aria-labelledby="save-report-title">
+        <h4 id="save-report-title" className="text-base font-semibold">Save and share report</h4>
+        <p className="mt-1 text-sm text-muted-foreground">
+          The report above is ready. These optional fields are private lead data and never appear on the public URL.
+        </p>
+        <form onSubmit={saveAndShare} className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-medium">
+            Work email (private)
+            <input
+              type="email"
+              autoComplete="email"
+              value={lead.email ?? ""}
+              onChange={(event) => setLead({ ...lead, email: event.target.value || undefined })}
+              className="control mt-1"
+            />
+          </label>
+          <label className="text-sm font-medium">
+            Company (private)
+            <input
+              type="text"
+              autoComplete="organization"
+              value={lead.company ?? ""}
+              onChange={(event) => setLead({ ...lead, company: event.target.value || undefined })}
+              className="control mt-1"
+            />
+          </label>
+          <label className="text-sm font-medium">
+            Role (private)
+            <input
+              type="text"
+              autoComplete="organization-title"
+              value={lead.role ?? ""}
+              onChange={(event) => setLead({ ...lead, role: event.target.value || undefined })}
+              className="control mt-1"
+            />
+          </label>
+          <label className="text-sm font-medium">
+            Monthly LLM spend (private)
+            <select
+              value={lead.spendBand ?? ""}
+              onChange={(event) => setLead({ ...lead, spendBand: (event.target.value || undefined) as LeadFields["spendBand"] })}
+              className="control mt-1"
+            >
+              <option value="">Prefer not to say</option>
+              <option value="under-1k">Under $1,000</option>
+              <option value="1k-10k">$1,000–$10,000</option>
+              <option value="10k-50k">$10,000–$50,000</option>
+              <option value="50k-plus">$50,000+</option>
+              <option value="prefer-not-to-say">Prefer not to say</option>
+            </select>
+          </label>
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+            <Button type="submit" className="min-h-11" disabled={saveState === "saving"}>
+              {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved" : "Save and share report"}
+            </Button>
+            {saveState === "error" && (
+              <span role="alert" className="text-sm text-rose-800">{saveError} Try again.</span>
+            )}
+            {saveState === "success" && publicUrl && (
+              <a className="break-all text-sm text-primary underline underline-offset-2" href={publicUrl}>
+                Open public report
+              </a>
+            )}
+          </div>
+          {saveState === "success" && <p role="status" className="text-sm text-emerald-800 sm:col-span-2">Report saved. The link contains modeled results only.</p>}
+        </form>
+      </section>
     </section>
   );
 }

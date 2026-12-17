@@ -24,10 +24,25 @@ covers:
 - oversized descriptions rejected before a provider call;
 - missing budget policy rejected before a provider call;
 - provider errors and timeout fallback;
-- the local per-IP rate limit.
+- the injected shared-store per-IP rate limit.
 
 The intake tests do not use a real API key. The route itself remains a thin
 HTTP boundary around the tested service contract.
+
+### Persistence and sharing tests
+
+Run `npm test`. `tests/report-service.test.mjs` injects a test-only store and
+covers:
+
+- atomic concurrent budget reservations and the daily ceiling;
+- reservation release after failure and shared rate-limit behavior;
+- fail-closed behavior when production store configuration is unavailable;
+- validated immutable snapshot write/read, idempotent retry, and pricing-version preservation;
+- cryptographically sized report IDs and invalid/not-found reads;
+- public-field allowlisting, private lead-field exclusion, and the Open Graph savings projection.
+
+CI does not need Redis, provider credentials, email credentials, or a deployment
+URL. The in-memory adapter is never selected by production code.
 
 | Automated test in [tests/cost-engine.test.mjs](tests/cost-engine.test.mjs) | Coverage |
 | --- | --- |
@@ -62,6 +77,11 @@ The redesign passed lint, type-checking, the production build, eight engine test
 
 A single unthrottled local production Chrome trace recorded 385 ms LCP and 0.00 CLS. Deployed Lighthouse measurements remain pending.
 
-### Later milestone
+### Browser release checks
 
-Add AI-output validation tests once intake exists. The final assignment requires at least two such tests in addition to the cost-engine cases.
+The existing Playwright suite remains the release check for the manual flow,
+keyboard navigation, reload persistence, responsive layout, and axe coverage.
+The save/share flow intentionally reports a retryable failure when no shared
+store is configured; a successful public URL and image require an external
+Redis project and therefore must be verified in an environment with those
+variables. No browser or deployment result is claimed without that run.

@@ -62,17 +62,29 @@ flowchart LR
     Report --> Save["Save or share"]
     Save --> Store["Versioned report storage"]
     Store --> Public["Public URL and social preview"]
-    Report --> Email["Optional email after results"]
-    Email --> Contact["Private lead storage and report email"]
+    Save --> Lead["Optional private lead fields"]
+    Lead --> Store
 ```
 
 The implemented `POST /api/intake` route extracts one or more workload lines and marks inferred fields. Users review them in the existing editor before any calculation. The manual form remains available through disabled AI, timeouts, rate limits, budget exhaustion, and invalid responses. Both paths use the same model catalog, workload field names, and deterministic cost engine. The route validates the provider response before returning it and never calculates spend in the LLM.
 
-The route uses `METERLINE_INTAKE_API_KEY`, `METERLINE_INTAKE_MODEL`, and an optional `METERLINE_INTAKE_BASE_URL`. It requires `METERLINE_INTAKE_DAILY_BUDGET_USD` and `METERLINE_INTAKE_RESERVATION_USD` before making a provider call. The current limiter and budget reservation are process-local; a shared atomic store is required before production deployment.
+The route uses `METERLINE_INTAKE_API_KEY`, `METERLINE_INTAKE_MODEL`, and an optional `METERLINE_INTAKE_BASE_URL`. It requires `METERLINE_INTAKE_DAILY_BUDGET_USD`, `METERLINE_INTAKE_RESERVATION_USD`, `METERLINE_REDIS_REST_URL`, and `METERLINE_REDIS_REST_TOKEN` before making a provider call. The manual calculator does not require any of these variables.
 
-Saved reports, public routes, email, and company details remain future milestones. When implemented, each saved report must preserve the evaluated result and pricing version so public figures stay stable when rates change.
+## Shared store, reports, and privacy boundary
 
-Use managed Postgres for immutable report snapshots and private leads. A single relational store supports unique report IDs, lead-to-report references and atomic budget reservations without introducing a new service at this scale. Generate the social preview from the public snapshot and cache it by report ID. Keep prompt text out of the public schema and the default operational logs.
+There was no configured database integration in the repository, so this milestone uses one server-owned adapter over the Upstash-compatible Redis REST API. It is intentionally dependency-free and can be replaced by another store behind `ServerStore` if deployment constraints require it. Production must provide `METERLINE_REDIS_REST_URL` and `METERLINE_REDIS_REST_TOKEN`; the in-memory adapter exists only for unit tests.
+
+The adapter uses atomic Redis Lua commands:
+
+1. `consumeRateLimit` increments `meterline:rate:<sha256(ip)>`, sets a 15-minute expiry on the first request, and rejects counts above five. The IP is hashed before it becomes a key. This is a shared boundary across instances; it is not an in-memory limiter.
+2. `reserveBudget` atomically checks and increments `meterline:budget:<UTC day>` in integer cents. The configured reservation is the worst-case cost per call and the hard daily ceiling remains `$5` by default in deployment configuration. The key expires after at least two days so reset behavior is UTC-midnight based.
+3. A successful call reconciles at its reservation ceiling when provider usage is not available. Known provider failures and malformed output release the reservation. A timeout retains the reservation because the provider may still have processed the request. Cleanup failures do not log prompts or provider payloads.
+
+Report snapshots are stored as `meterline:report:<id>` with a 90-day default TTL (`METERLINE_REPORT_RETENTION_SECONDS`). The snapshot schema contains a 24-character cryptographically random ID, schema version, calculation timestamp, `catalogChecked`, and a validated public result projection. It contains no prompt, IP, provider credential, workload description, email, company, role, or spend-band. Private lead data is written to a separate `meterline:report-lead:<id>` key and is never read by public routes. The idempotency key maps to the first immutable report so retries cannot overwrite it.
+
+`POST /api/reports` validates submitted workloads on the server and recalculates them with the deterministic cost engine before persisting the snapshot. `GET /reports/<id>` reads only the validated public snapshot and returns a clear not-found page for invalid, missing, or expired IDs. Its dynamic `opengraph-image` route uses only the allowlisted savings figure, brand, and catalog date. No query or object field can select private storage keys.
+
+Rollback is configuration-based: stop routing save/intake traffic to the deployment or remove the Redis variables to fail closed while the manual calculator continues to work. Redis retention expiry is the data deletion path for public snapshots and private lead records. A production deployment still needs an external Redis project, secret provisioning, monitoring, and a tested backup/restore policy; none is present in this repository.
 
 ## LLM cost and latency controls
 

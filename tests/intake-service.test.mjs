@@ -5,6 +5,7 @@ import {
   runIntake,
   resetIntakeRuntimeForTests,
 } from "../src/lib/intake-service.ts";
+import { createMemoryStoreForTests } from "../src/lib/server-store.ts";
 
 const config = {
   apiKey: "test-key",
@@ -47,13 +48,20 @@ function providerResponse(value, status = 200) {
   );
 }
 
+let store;
+
 function setup() {
   resetIntakeRuntimeForTests();
+  store = createMemoryStoreForTests();
+}
+
+function intake(description, dependencies = {}) {
+  return runIntake(description, { ...dependencies, store });
 }
 
 test("accepts valid structured output and preserves inferred fields", async () => {
   setup();
-  const result = await runIntake("30k chats with a repeated prefix", {
+  const result = await intake("30k chats with a repeated prefix", {
     config,
     ip: "valid",
     fetchImpl: async () => providerResponse(output()),
@@ -65,7 +73,7 @@ test("accepts valid structured output and preserves inferred fields", async () =
 test("rejects malformed provider JSON", async () => {
   setup();
   await assert.rejects(
-    runIntake("chat workload", {
+    intake("chat workload", {
       config,
       ip: "malformed",
       fetchImpl: async () => providerResponse("not json"),
@@ -77,7 +85,7 @@ test("rejects malformed provider JSON", async () => {
 test("rejects invalid percentages and invalid token values", async () => {
   setup();
   await assert.rejects(
-    runIntake("chat workload", {
+    intake("chat workload", {
       config,
       ip: "bad-percent",
       fetchImpl: async () => providerResponse(output({ prefixPercent: 101 })),
@@ -87,7 +95,7 @@ test("rejects invalid percentages and invalid token values", async () => {
 
   setup();
   await assert.rejects(
-    runIntake("chat workload", {
+    intake("chat workload", {
       config,
       ip: "bad-token",
       fetchImpl: async () => providerResponse(output({ inputTokens: 0 })),
@@ -97,7 +105,7 @@ test("rejects invalid percentages and invalid token values", async () => {
 
   setup();
   await assert.rejects(
-    runIntake("chat workload", {
+    intake("chat workload", {
       config,
       ip: "bad-inferred-field",
       fetchImpl: async () => providerResponse(output({ inferredFields: ["unknown"] })),
@@ -109,7 +117,7 @@ test("rejects invalid percentages and invalid token values", async () => {
 test("rejects unsupported model IDs", async () => {
   setup();
   await assert.rejects(
-    runIntake("chat workload", {
+    intake("chat workload", {
       config,
       ip: "bad-model",
       fetchImpl: async () => providerResponse(output({ currentModel: "not-supported" })),
@@ -122,7 +130,7 @@ test("rejects oversized descriptions before calling the provider", async () => {
   setup();
   let called = false;
   await assert.rejects(
-    runIntake("x".repeat(MAX_DESCRIPTION_CHARS + 1), {
+    intake("x".repeat(MAX_DESCRIPTION_CHARS + 1), {
       config,
       ip: "large",
       fetchImpl: async () => {
@@ -139,7 +147,7 @@ test("fails closed when the budget policy is missing", async () => {
   setup();
   let called = false;
   await assert.rejects(
-    runIntake("chat workload", {
+    intake("chat workload", {
       config: { ...config, dailyBudgetUsd: undefined },
       ip: "no-budget",
       fetchImpl: async () => {
@@ -152,10 +160,22 @@ test("fails closed when the budget policy is missing", async () => {
   assert.equal(called, false);
 });
 
+test("fails closed when configured daily budget exceeds the hard five-dollar ceiling", async () => {
+  setup();
+  await assert.rejects(
+    intake("chat workload", {
+      config: { ...config, dailyBudgetUsd: 5.01 },
+      ip: "over-budget-policy",
+      fetchImpl: async () => providerResponse(output()),
+    }),
+    (error) => error.code === "BUDGET_NOT_CONFIGURED",
+  );
+});
+
 test("handles provider failure and timeout", async () => {
   setup();
   await assert.rejects(
-    runIntake("chat workload", {
+    intake("chat workload", {
       config,
       ip: "provider-failure",
       fetchImpl: async () => providerResponse({}, 500),
@@ -165,7 +185,7 @@ test("handles provider failure and timeout", async () => {
 
   setup();
   await assert.rejects(
-    runIntake("chat workload", {
+    intake("chat workload", {
       config,
       ip: "timeout",
       fetchImpl: async () => {
@@ -186,10 +206,10 @@ test("limits repeated attempts per IP", async () => {
     fetchImpl: async () => providerResponse(output()),
   };
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    await runIntake("chat workload", dependencies);
+    await intake("chat workload", dependencies);
   }
   await assert.rejects(
-    runIntake("chat workload", dependencies),
+    intake("chat workload", dependencies),
     (error) => error.code === "RATE_LIMITED",
   );
 });

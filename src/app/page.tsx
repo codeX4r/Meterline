@@ -46,7 +46,7 @@ const questions = [
   ],
   [
     "What happens to my usage data?",
-    "The calculator runs in your browser. Workload inputs are saved locally so you can pick up where you left off.",
+    "The calculator runs in your browser and drafts are saved locally. If you choose Save and share report, the server stores an allowlisted result snapshot and any optional lead fields separately as private data.",
   ],
   [
     "Can I use a report to choose a model?",

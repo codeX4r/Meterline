@@ -29,15 +29,25 @@ The redesigned homepage, optional plain-English intake, manual workload editor, 
 
 The last redesign verification passed lint, TypeScript, the production build, eight engine tests, and two Playwright tests. The later MeterLine naming correction passed TypeScript and desktop and mobile browser checks. See [TESTS.md](TESTS.md) for coverage and browser setup.
 
-Desktop, mobile, and report screenshots were captured during local QA. The public deployment URL, demo video, and screenshots in the submission repository are pending. Public report sharing, email capture, and the three customer interviews are also pending.
+Desktop, mobile, and report screenshots were captured during local QA. The public deployment URL, demo video, and screenshots in the submission repository are pending. Public report sharing and dynamic social previews are implemented; email delivery, deployment, and the three customer interviews are still pending.
 
 AI intake requires server-side `METERLINE_INTAKE_API_KEY`,
-`METERLINE_INTAKE_MODEL`, `METERLINE_INTAKE_DAILY_BUDGET_USD`, and
-`METERLINE_INTAKE_RESERVATION_USD`. `METERLINE_INTAKE_BASE_URL` can point to a
-compatible provider endpoint. If the budget policy or provider credentials are
-missing, the route fails closed and the manual editor remains available. The
-current rate limiter and budget ledger are process-local and are not a
-production abuse-control boundary.
+`METERLINE_INTAKE_MODEL`, `METERLINE_INTAKE_DAILY_BUDGET_USD`,
+`METERLINE_INTAKE_RESERVATION_USD`, `METERLINE_REDIS_REST_URL`, and
+`METERLINE_REDIS_REST_TOKEN`. `METERLINE_INTAKE_BASE_URL` can point to a
+compatible provider endpoint; `METERLINE_INTAKE_TIMEOUT_MS` is optional. The
+shared Redis REST store provides atomic IP-window limits, daily budget
+reservations, and expiring report snapshots. If the budget, provider, or store
+configuration is missing, AI and saving fail closed while the local manual
+calculator remains available.
+
+Reports are saved with **Save and share report** after calculation. The public
+route exposes only an allowlisted immutable result snapshot and pricing catalog
+version. Email, company, role, and spend-band fields are private lead data and
+are never returned by the public route or Open Graph image. Snapshots expire
+after `METERLINE_REPORT_RETENTION_SECONDS` (default: 90 days). The Redis store
+is required for multi-instance deployment; the test-only in-memory adapter is
+not a production fallback.
 
 ## Decisions
 
