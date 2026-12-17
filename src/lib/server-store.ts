@@ -45,6 +45,12 @@ export class StoreUnavailable extends Error {
   }
 }
 
+export type StoreConfigurationStatus = {
+  configured: boolean;
+  developmentMemory: boolean;
+  missing: string[];
+};
+
 function cents(value: number) {
   return Math.max(0, Math.round(value * 100));
 }
@@ -237,17 +243,41 @@ class UpstashRestStore implements ServerStore {
 }
 
 export function getServerStore(): ServerStore {
+  const status = getStoreConfigurationStatus();
+  if (!status.configured) throw new StoreUnavailable();
+  if (status.developmentMemory) {
+    const developmentGlobal = globalThis as typeof globalThis & {
+      __meterlineDevelopmentStore?: ServerStore;
+    };
+    developmentGlobal.__meterlineDevelopmentStore ??= createMemoryStoreForTests();
+    return developmentGlobal.__meterlineDevelopmentStore;
+  }
+  const url = process.env.METERLINE_REDIS_REST_URL!.trim();
+  const token = process.env.METERLINE_REDIS_REST_TOKEN!.trim();
+  return new UpstashRestStore(url.replace(/\/$/, ""), token);
+}
+
+export function getStoreConfigurationStatus(): StoreConfigurationStatus {
   const url = process.env.METERLINE_REDIS_REST_URL?.trim();
   const token = process.env.METERLINE_REDIS_REST_TOKEN?.trim();
-  if (!url || !token) throw new StoreUnavailable();
-  return new UpstashRestStore(url.replace(/\/$/, ""), token);
+  const developmentMemory =
+    process.env.NODE_ENV !== "production" &&
+    process.env.METERLINE_DEV_STORAGE === "memory";
+  if (developmentMemory) {
+    return { configured: true, developmentMemory: true, missing: [] };
+  }
+  const missing = [
+    !url ? "METERLINE_REDIS_REST_URL" : undefined,
+    !token ? "METERLINE_REDIS_REST_TOKEN" : undefined,
+  ].filter((name): name is string => Boolean(name));
+  return { configured: missing.length === 0, developmentMemory: false, missing };
 }
 
 export function getReportRetentionSeconds() {
   return safeRetentionSeconds(envNumber("METERLINE_REPORT_RETENTION_SECONDS"));
 }
 
-/** Test-only deterministic adapter. Production always uses getServerStore(). */
+/** Deterministic adapter for tests and the explicit local development mock. */
 export function createMemoryStoreForTests(): ServerStore {
   const rate = new Map<string, { startedAt: number; count: number }>();
   const budget = new Map<string, number>();
@@ -296,3 +326,4 @@ export function createMemoryStoreForTests(): ServerStore {
     },
   };
 }
+

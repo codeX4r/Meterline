@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   MAX_DESCRIPTION_CHARS,
+  getIntakeConfigurationStatus,
   runIntake,
   resetIntakeRuntimeForTests,
 } from "../src/lib/intake-service.ts";
@@ -158,6 +159,34 @@ test("fails closed when the budget policy is missing", async () => {
     (error) => error.code === "BUDGET_NOT_CONFIGURED",
   );
   assert.equal(called, false);
+});
+
+test("reports safe names for missing intake configuration", () => {
+  const status = getIntakeConfigurationStatus({});
+  assert.deepEqual(status.missing, [
+    "METERLINE_INTAKE_API_KEY",
+    "METERLINE_INTAKE_MODEL",
+    "METERLINE_INTAKE_DAILY_BUDGET_USD",
+    "METERLINE_INTAKE_RESERVATION_USD",
+    "METERLINE_REDIS_REST_URL",
+    "METERLINE_REDIS_REST_TOKEN",
+  ]);
+});
+
+test("explicit development mock reaches review data without a provider call", async () => {
+  setup();
+  let called = false;
+  const result = await intake("local review-flow fixture", {
+    config: { dailyBudgetUsd: 5, reservationUsd: 0.25, devMock: true },
+    ip: "development-mock",
+    fetchImpl: async () => {
+      called = true;
+      throw new Error("provider must not be called in mock mode");
+    },
+  });
+  assert.equal(called, false);
+  assert.equal(result.workloads[0].currentModel, "gpt-5.4");
+  assert.ok(result.workloads[0].inferredFields.includes("requests"));
 });
 
 test("fails closed when configured daily budget exceeds the hard five-dollar ceiling", async () => {

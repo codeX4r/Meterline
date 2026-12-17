@@ -44,6 +44,11 @@ covers:
 CI does not need Redis, provider credentials, email credentials, or a deployment
 URL. The in-memory adapter is never selected by production code.
 
+For a manual local browser check without credentials, copy `.env.example` to
+`.env.local` and run `npm.cmd run dev`. The explicit development mock reaches
+the editable review step and labels its sample values. It is not a production
+provider substitute.
+
 | Automated test in [tests/cost-engine.test.mjs](tests/cost-engine.test.mjs) | Coverage |
 | --- | --- |
 | Model switching, batching, and caching do not double-count savings | The model price changes first, then only online traffic contributes cache savings. The lever deltas sum to the report. |

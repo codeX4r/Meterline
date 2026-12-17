@@ -6,6 +6,7 @@ import {
 import {
   getReportRetentionSeconds,
   getServerStore,
+  getStoreConfigurationStatus,
   StoreUnavailable,
 } from "@/lib/server-store";
 
@@ -57,10 +58,13 @@ export async function POST(request: Request) {
     return jsonResponse({ data: { reportId: snapshot.reportId, url } }, 201);
   } catch (error) {
     if (error instanceof StoreUnavailable) {
+      const missing = getStoreConfigurationStatus().missing;
       return jsonResponse({
         error: {
           code: "STORE_UNAVAILABLE",
-          message: "Reports are temporarily unavailable. Try again later.",
+          message: missing.length > 0
+            ? `Reports need these server variables: ${missing.join(", ")}.`
+            : "Reports are temporarily unavailable. Try again later.",
         },
       }, 503);
     }

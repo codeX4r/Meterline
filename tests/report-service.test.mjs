@@ -7,7 +7,12 @@ import {
   saveReportSnapshot,
 } from "../src/lib/report-service.ts";
 import { publicReportSnapshotSchema } from "../src/lib/report-schema.ts";
-import { createMemoryStoreForTests, getServerStore, StoreUnavailable } from "../src/lib/server-store.ts";
+import {
+  createMemoryStoreForTests,
+  getServerStore,
+  getStoreConfigurationStatus,
+  StoreUnavailable,
+} from "../src/lib/server-store.ts";
 
 const workload = {
   currentModel: "gpt-5.4",
@@ -60,6 +65,51 @@ test("unavailable production store fails closed", () => {
     else process.env.METERLINE_REDIS_REST_URL = url;
     if (token === undefined) delete process.env.METERLINE_REDIS_REST_TOKEN;
     else process.env.METERLINE_REDIS_REST_TOKEN = token;
+  }
+});
+
+test("reports exact safe names for missing report-store variables", () => {
+  const url = process.env.METERLINE_REDIS_REST_URL;
+  const token = process.env.METERLINE_REDIS_REST_TOKEN;
+  const mode = process.env.METERLINE_DEV_STORAGE;
+  delete process.env.METERLINE_REDIS_REST_URL;
+  delete process.env.METERLINE_REDIS_REST_TOKEN;
+  delete process.env.METERLINE_DEV_STORAGE;
+  try {
+    assert.deepEqual(getStoreConfigurationStatus().missing, [
+      "METERLINE_REDIS_REST_URL",
+      "METERLINE_REDIS_REST_TOKEN",
+    ]);
+  } finally {
+    if (url === undefined) delete process.env.METERLINE_REDIS_REST_URL;
+    else process.env.METERLINE_REDIS_REST_URL = url;
+    if (token === undefined) delete process.env.METERLINE_REDIS_REST_TOKEN;
+    else process.env.METERLINE_REDIS_REST_TOKEN = token;
+    if (mode === undefined) delete process.env.METERLINE_DEV_STORAGE;
+    else process.env.METERLINE_DEV_STORAGE = mode;
+  }
+});
+
+test("explicit development storage returns one reload-stable store", () => {
+  const url = process.env.METERLINE_REDIS_REST_URL;
+  const token = process.env.METERLINE_REDIS_REST_TOKEN;
+  const mode = process.env.METERLINE_DEV_STORAGE;
+  const nodeEnv = process.env.NODE_ENV;
+  delete process.env.METERLINE_REDIS_REST_URL;
+  delete process.env.METERLINE_REDIS_REST_TOKEN;
+  process.env.METERLINE_DEV_STORAGE = "memory";
+  process.env.NODE_ENV = "development";
+  try {
+    assert.equal(getServerStore(), getServerStore());
+  } finally {
+    if (url === undefined) delete process.env.METERLINE_REDIS_REST_URL;
+    else process.env.METERLINE_REDIS_REST_URL = url;
+    if (token === undefined) delete process.env.METERLINE_REDIS_REST_TOKEN;
+    else process.env.METERLINE_REDIS_REST_TOKEN = token;
+    if (mode === undefined) delete process.env.METERLINE_DEV_STORAGE;
+    else process.env.METERLINE_DEV_STORAGE = mode;
+    if (nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = nodeEnv;
   }
 });
 

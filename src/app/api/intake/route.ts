@@ -2,6 +2,7 @@ import {
   IntakeFailure,
   MAX_BODY_BYTES,
   MAX_DESCRIPTION_CHARS,
+  getIntakeConfig,
   runIntake,
 } from "@/lib/intake-service";
 
@@ -97,7 +98,10 @@ export async function POST(request: Request) {
 
   try {
     const output = await runIntake(description, { ip });
-    return jsonResponse({ data: output }, 200);
+    return jsonResponse({
+      data: output,
+      meta: { developmentMock: getIntakeConfig().devMock === true },
+    }, 200);
   } catch (error) {
     if (error instanceof IntakeFailure) {
       return jsonResponse(

@@ -521,6 +521,7 @@ export default function WorkloadAnalyzer() {
     "idle" | "loading" | "success" | "error"
   >("idle");
   const [intakeError, setIntakeError] = useState("");
+  const [intakeMockMode, setIntakeMockMode] = useState(false);
   const [reviewRequired, setReviewRequired] = useState(() =>
     rows.some((row) => row.inferredFields.length > 0),
   );
@@ -556,6 +557,7 @@ export default function WorkloadAnalyzer() {
     event.preventDefault();
     setIntakeState("loading");
     setIntakeError("");
+    setIntakeMockMode(false);
     try {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 12_000);
@@ -573,6 +575,7 @@ export default function WorkloadAnalyzer() {
       const payload = (await response.json()) as {
         data?: IntakeOutput;
         error?: { message?: string };
+        meta?: { developmentMock?: boolean };
       };
       if (!response.ok || !payload.data) {
         throw new Error(
@@ -589,6 +592,7 @@ export default function WorkloadAnalyzer() {
       updateRows(nextRows);
       setReviewRequired(true);
       setReviewConfirmed(false);
+      setIntakeMockMode(payload.meta?.developmentMock === true);
       setIntakeState("success");
       setStatus("Workloads extracted. Review every value before calculating.");
       requestAnimationFrame(() => reviewHeading.current?.focus());
@@ -718,6 +722,11 @@ export default function WorkloadAnalyzer() {
           {intakeError && (
             <p role="alert" className="text-sm text-rose-800">
               {intakeError} The manual editor remains available below.
+            </p>
+          )}
+          {intakeMockMode && (
+            <p role="note" className="text-sm text-amber-900">
+              Development mock mode is active. These sample values are for local review-flow testing only; no provider call was made.
             </p>
           )}
         </form>

@@ -49,6 +49,24 @@ after `METERLINE_REPORT_RETENTION_SECONDS` (default: 90 days). The Redis store
 is required for multi-instance deployment; the test-only in-memory adapter is
 not a production fallback.
 
+### Local configuration
+
+No credentials are committed. Copy `.env.example` to `.env.local` for an
+explicit local-only mock flow:
+
+```powershell
+Copy-Item .env.example .env.local
+npm.cmd run dev
+```
+
+This enables `METERLINE_INTAKE_DEV_MOCK=true` and
+`METERLINE_DEV_STORAGE=memory`. The UI labels extracted values as development
+sample data, and the mock still applies the configured budget guard. These flags
+are ignored in production. For real intake and shared report persistence,
+remove both development flags and provide the Redis and provider variables
+listed above. `METERLINE_INTAKE_BASE_URL` is optional because the implementation
+defaults to `https://api.openai.com/v1`.
+
 ## Decisions
 
 1. **Calculate in the browser.** The manual flow needs no API key or network round trip. A versioned local draft survives reloads.

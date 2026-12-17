@@ -74,6 +74,8 @@ The route uses `METERLINE_INTAKE_API_KEY`, `METERLINE_INTAKE_MODEL`, and an opti
 
 There was no configured database integration in the repository, so this milestone uses one server-owned adapter over the Upstash-compatible Redis REST API. It is intentionally dependency-free and can be replaced by another store behind `ServerStore` if deployment constraints require it. Production must provide `METERLINE_REDIS_REST_URL` and `METERLINE_REDIS_REST_TOKEN`; the in-memory adapter exists only for unit tests.
 
+For local review-flow testing only, `.env.example` enables `METERLINE_DEV_STORAGE=memory` and `METERLINE_INTAKE_DEV_MOCK=true`. Both flags are guarded by `NODE_ENV !== "production"`; the mock is explicitly labelled in the UI, uses sample output, and still passes through the budget/rate-limit adapter. Production never falls back to memory and never uses the mock provider.
+
 The adapter uses atomic Redis Lua commands:
 
 1. `consumeRateLimit` increments `meterline:rate:<sha256(ip)>`, sets a 15-minute expiry on the first request, and rejects counts above five. The IP is hashed before it becomes a key. This is a shared boundary across instances; it is not an in-memory limiter.

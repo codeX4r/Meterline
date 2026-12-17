@@ -5,6 +5,7 @@ import {
 import { modelIds } from "./model-registry.ts";
 import {
   getServerStore,
+  getStoreConfigurationStatus,
   type ServerStore,
   StoreUnavailable,
 } from "./server-store.ts";
@@ -33,6 +34,7 @@ export type IntakeConfig = {
   dailyBudgetUsd?: number;
   reservationUsd?: number;
   timeoutMs?: number;
+  devMock?: boolean;
 };
 
 export type IntakeDependencies = {
@@ -92,7 +94,25 @@ export function getIntakeConfig(): IntakeConfig {
     dailyBudgetUsd: envNumber("METERLINE_INTAKE_DAILY_BUDGET_USD"),
     reservationUsd: envNumber("METERLINE_INTAKE_RESERVATION_USD"),
     timeoutMs: envNumber("METERLINE_INTAKE_TIMEOUT_MS") ?? DEFAULT_TIMEOUT_MS,
+    devMock:
+      process.env.NODE_ENV !== "production" &&
+      process.env.METERLINE_INTAKE_DEV_MOCK === "true",
   };
+}
+
+export function getIntakeConfigurationStatus(
+  config = getIntakeConfig(),
+  hasInjectedStore = false,
+) {
+  const developmentMock = config.devMock === true && process.env.NODE_ENV !== "production";
+  const missing = [
+    !developmentMock && !config.apiKey ? "METERLINE_INTAKE_API_KEY" : undefined,
+    !developmentMock && !config.model ? "METERLINE_INTAKE_MODEL" : undefined,
+    config.dailyBudgetUsd === undefined ? "METERLINE_INTAKE_DAILY_BUDGET_USD" : undefined,
+    config.reservationUsd === undefined ? "METERLINE_INTAKE_RESERVATION_USD" : undefined,
+    ...(hasInjectedStore ? [] : getStoreConfigurationStatus().missing),
+  ].filter((name): name is string => Boolean(name));
+  return { developmentMock, missing };
 }
 
 function validateBudget(config: IntakeConfig) {
@@ -106,11 +126,41 @@ function validateBudget(config: IntakeConfig) {
   ) {
     throw new IntakeFailure(
       "BUDGET_NOT_CONFIGURED",
-      "AI intake is unavailable until its daily budget policy is configured.",
+      "AI intake needs valid METERLINE_INTAKE_DAILY_BUDGET_USD and METERLINE_INTAKE_RESERVATION_USD values; the daily budget cannot exceed $5.",
       503,
     );
   }
 
+}
+
+function developmentMockOutput(): IntakeOutput {
+  return {
+    workloads: [
+      {
+        currentModel: "gpt-5.4",
+        comparisonModel: "gpt-5.4-mini",
+        requests: 30_000,
+        inputTokens: 1_000,
+        outputTokens: 100,
+        task: "chat",
+        quality: "balanced",
+        prefixPercent: 50,
+        cacheHitPercent: 80,
+        batchPercent: 0,
+        routingPercent: 0,
+        committed: false,
+        inferredFields: [
+          "requests",
+          "inputTokens",
+          "outputTokens",
+          "task",
+          "quality",
+          "prefixPercent",
+          "cacheHitPercent",
+        ],
+      },
+    ],
+  };
 }
 
 function responseSchema() {
@@ -348,14 +398,25 @@ export async function runIntake(
   }
 
   const config = dependencies.config ?? getIntakeConfig();
-  if (!config.apiKey || !config.model) {
+  const configuration = getIntakeConfigurationStatus(config, Boolean(dependencies.store));
+  if (configuration.missing.some((name) =>
+    name === "METERLINE_INTAKE_API_KEY" || name === "METERLINE_INTAKE_MODEL",
+  )) {
     throw new IntakeFailure(
       "AI_DISABLED",
-      "AI intake is not configured. Use the manual editor below.",
+      `AI intake is not configured. Add these server variables: ${configuration.missing.join(", ")}. The manual editor remains available.`,
       503,
     );
   }
   validateBudget(config);
+  const missingStore = dependencies.store ? [] : getStoreConfigurationStatus().missing;
+  if (missingStore.length > 0) {
+    throw new IntakeFailure(
+      "STORE_UNAVAILABLE",
+      `AI intake needs the shared store variables: ${missingStore.join(", ")}. The manual editor remains available.`,
+      503,
+    );
+  }
   const now = dependencies.now ?? Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
   let store: ServerStore;
@@ -425,7 +486,9 @@ export async function runIntake(
   }
 
   try {
-    const result = await callProvider(description.trim(), config, dependencies.fetchImpl ?? fetch);
+    const result = configuration.developmentMock
+      ? developmentMockOutput()
+      : await callProvider(description.trim(), config, dependencies.fetchImpl ?? fetch);
     await store.reconcileBudget(day, config.reservationUsd!, config.reservationUsd!);
     return result;
   } catch (error) {
