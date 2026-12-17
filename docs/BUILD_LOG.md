@@ -15,3 +15,10 @@ Dates below follow the repository commit timestamps in IST. The commit history s
 **Learned:** Model pricing must be applied before discounts. Batch pricing applies to eligible traffic, and cached-input pricing applies to the remaining online traffic. A repeated prefix can have zero cache hits. A scroll reveal that started fully transparent left a blank section in the first full-page mobile capture; the revised animation preserves readability while the steps move into place. Routing must subtract the cache savings displaced from the original online cost before adding the smaller model’s cost.
 **Stuck on:** The first production build could not fetch Google Fonts in the restricted environment; the build passed with network access. An existing development process locked a native dependency during clean install; installation passed after stopping that process. The pricing ledger still records rate and quality evidence gaps. Three real customer interviews remain pending.
 **Tomorrow:** Conduct the real interviews and build the plain-English intake with schema validation, review before calculation, and a manual fallback. Public sharing, email, and deployment also remain future work unless the assignment flow changes.
+
+## Day 3 - 2026-12-17
+**Hours worked:** Unknown
+**Shipped today:** Added the server-side plain-English intake route, strict shared Zod output validation, mocked provider tests, local-only rate and budget guards, and an editable review step that must be confirmed before calculation.
+**Learned:** The intake must preserve incomplete values as blanks rather than guessing, and the deterministic engine must remain the only place where spend is calculated.
+**Stuck on:** A shared production rate limiter and atomic budget store still require infrastructure; no provider credentials are stored in the repository or CI.
+**Tomorrow:** Add persistence and shareable reports only after the intake boundary is deployed and its budget controls have a shared backing store.

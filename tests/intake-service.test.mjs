@@ -1,0 +1,195 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  MAX_DESCRIPTION_CHARS,
+  runIntake,
+  resetIntakeRuntimeForTests,
+} from "../src/lib/intake-service.ts";
+
+const config = {
+  apiKey: "test-key",
+  model: "test-intake-model",
+  baseUrl: "https://provider.test/v1",
+  dailyBudgetUsd: 5,
+  reservationUsd: 0.25,
+  timeoutMs: 10,
+};
+
+function output(overrides = {}) {
+  return {
+    workloads: [
+      {
+        currentModel: "gpt-5.4",
+        comparisonModel: null,
+        requests: 30_000,
+        inputTokens: 1_000,
+        outputTokens: 100,
+        task: "chat",
+        quality: "balanced",
+        prefixPercent: 50,
+        cacheHitPercent: 80,
+        batchPercent: 0,
+        routingPercent: 0,
+        committed: false,
+        inferredFields: ["requests", "prefixPercent"],
+        ...overrides,
+      },
+    ],
+  };
+}
+
+function providerResponse(value, status = 200) {
+  return new Response(
+    JSON.stringify({
+      choices: [{ message: { content: typeof value === "string" ? value : JSON.stringify(value) } }],
+    }),
+    { status, headers: { "content-type": "application/json" } },
+  );
+}
+
+function setup() {
+  resetIntakeRuntimeForTests();
+}
+
+test("accepts valid structured output and preserves inferred fields", async () => {
+  setup();
+  const result = await runIntake("30k chats with a repeated prefix", {
+    config,
+    ip: "valid",
+    fetchImpl: async () => providerResponse(output()),
+  });
+  assert.equal(result.workloads[0].requests, 30_000);
+  assert.deepEqual(result.workloads[0].inferredFields, ["requests", "prefixPercent"]);
+});
+
+test("rejects malformed provider JSON", async () => {
+  setup();
+  await assert.rejects(
+    runIntake("chat workload", {
+      config,
+      ip: "malformed",
+      fetchImpl: async () => providerResponse("not json"),
+    }),
+    (error) => error.code === "MALFORMED_OUTPUT",
+  );
+});
+
+test("rejects invalid percentages and invalid token values", async () => {
+  setup();
+  await assert.rejects(
+    runIntake("chat workload", {
+      config,
+      ip: "bad-percent",
+      fetchImpl: async () => providerResponse(output({ prefixPercent: 101 })),
+    }),
+    (error) => error.code === "INVALID_OUTPUT",
+  );
+
+  setup();
+  await assert.rejects(
+    runIntake("chat workload", {
+      config,
+      ip: "bad-token",
+      fetchImpl: async () => providerResponse(output({ inputTokens: 0 })),
+    }),
+    (error) => error.code === "INVALID_OUTPUT",
+  );
+
+  setup();
+  await assert.rejects(
+    runIntake("chat workload", {
+      config,
+      ip: "bad-inferred-field",
+      fetchImpl: async () => providerResponse(output({ inferredFields: ["unknown"] })),
+    }),
+    (error) => error.code === "INVALID_OUTPUT",
+  );
+});
+
+test("rejects unsupported model IDs", async () => {
+  setup();
+  await assert.rejects(
+    runIntake("chat workload", {
+      config,
+      ip: "bad-model",
+      fetchImpl: async () => providerResponse(output({ currentModel: "not-supported" })),
+    }),
+    (error) => error.code === "UNSUPPORTED_MODEL",
+  );
+});
+
+test("rejects oversized descriptions before calling the provider", async () => {
+  setup();
+  let called = false;
+  await assert.rejects(
+    runIntake("x".repeat(MAX_DESCRIPTION_CHARS + 1), {
+      config,
+      ip: "large",
+      fetchImpl: async () => {
+        called = true;
+        return providerResponse(output());
+      },
+    }),
+    (error) => error.code === "INPUT_TOO_LARGE",
+  );
+  assert.equal(called, false);
+});
+
+test("fails closed when the budget policy is missing", async () => {
+  setup();
+  let called = false;
+  await assert.rejects(
+    runIntake("chat workload", {
+      config: { ...config, dailyBudgetUsd: undefined },
+      ip: "no-budget",
+      fetchImpl: async () => {
+        called = true;
+        return providerResponse(output());
+      },
+    }),
+    (error) => error.code === "BUDGET_NOT_CONFIGURED",
+  );
+  assert.equal(called, false);
+});
+
+test("handles provider failure and timeout", async () => {
+  setup();
+  await assert.rejects(
+    runIntake("chat workload", {
+      config,
+      ip: "provider-failure",
+      fetchImpl: async () => providerResponse({}, 500),
+    }),
+    (error) => error.code === "PROVIDER_ERROR",
+  );
+
+  setup();
+  await assert.rejects(
+    runIntake("chat workload", {
+      config,
+      ip: "timeout",
+      fetchImpl: async () => {
+        const error = new Error("aborted");
+        error.name = "AbortError";
+        throw error;
+      },
+    }),
+    (error) => error.code === "INTAKE_TIMEOUT",
+  );
+});
+
+test("limits repeated attempts per IP", async () => {
+  setup();
+  const dependencies = {
+    config,
+    ip: "rate-limited",
+    fetchImpl: async () => providerResponse(output()),
+  };
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await runIntake("chat workload", dependencies);
+  }
+  await assert.rejects(
+    runIntake("chat workload", dependencies),
+    (error) => error.code === "RATE_LIMITED",
+  );
+});

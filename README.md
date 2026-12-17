@@ -25,11 +25,19 @@ The current manual estimator requires no environment variables. The production b
 
 ## Current status
 
-The redesigned homepage, manual workload editor, and results report are complete and verified locally. Pricing assumptions expand inside each workload. The report presents monthly and annual spend, savings, and their underlying rates. The interface uses CSS motion and honors the system?s reduced-motion preference.
+The redesigned homepage, optional plain-English intake, manual workload editor, and results report are complete and verified locally. AI intake extracts a bounded draft on the server, marks inferred fields, and requires review before the deterministic cost engine runs. Pricing assumptions expand inside each workload. The report presents monthly and annual spend, savings, and their underlying rates. The interface uses CSS motion and honors the system?s reduced-motion preference.
 
 The last redesign verification passed lint, TypeScript, the production build, eight engine tests, and two Playwright tests. The later MeterLine naming correction passed TypeScript and desktop and mobile browser checks. See [TESTS.md](TESTS.md) for coverage and browser setup.
 
-Desktop, mobile, and report screenshots were captured during local QA. The public deployment URL, demo video, and screenshots in the submission repository are pending. Plain-English intake, public report sharing, email capture, and the three customer interviews are also pending.
+Desktop, mobile, and report screenshots were captured during local QA. The public deployment URL, demo video, and screenshots in the submission repository are pending. Public report sharing, email capture, and the three customer interviews are also pending.
+
+AI intake requires server-side `METERLINE_INTAKE_API_KEY`,
+`METERLINE_INTAKE_MODEL`, `METERLINE_INTAKE_DAILY_BUDGET_USD`, and
+`METERLINE_INTAKE_RESERVATION_USD`. `METERLINE_INTAKE_BASE_URL` can point to a
+compatible provider endpoint. If the budget policy or provider credentials are
+missing, the route fails closed and the manual editor remains available. The
+current rate limiter and budget ledger are process-local and are not a
+production abuse-control boundary.
 
 ## Decisions
 

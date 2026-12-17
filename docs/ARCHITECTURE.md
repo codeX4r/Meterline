@@ -45,7 +45,7 @@ Next.js keeps the prerendered homepage and future intake and share routes in one
 | 2 | The homepage CTA opens the multi-line manual analyzer. Add, edit, remove, reload and field validation work. The report explains automatic eligibility and reconciles per-workload and aggregate figures. |
 | 2 | The deterministic engine covers switching, cache, batch, routing and commitment. Automated tests prove overlap math and cover unavailable rates, zero savings and totals. |
 
-## Planned MVP data flow
+## AI intake milestone data flow
 
 ```mermaid
 flowchart LR
@@ -66,7 +66,11 @@ flowchart LR
     Email --> Contact["Private lead storage and report email"]
 ```
 
-The server intake will extract one or more workload lines and mark inferred fields. Users review them before any calculation. The manual form will remain available through timeouts, rate limits, budget exhaustion, and invalid responses. Both paths will use the same workload schema and cost engine. The engine will use versioned, sourced prices and model-tier rules. Each saved report will preserve the evaluated result and pricing version so public figures stay stable when rates change. The public route will read an allowlisted payload containing models, usage, and savings. Email and company details will live in private lead records.
+The implemented `POST /api/intake` route extracts one or more workload lines and marks inferred fields. Users review them in the existing editor before any calculation. The manual form remains available through disabled AI, timeouts, rate limits, budget exhaustion, and invalid responses. Both paths use the same model catalog, workload field names, and deterministic cost engine. The route validates the provider response before returning it and never calculates spend in the LLM.
+
+The route uses `METERLINE_INTAKE_API_KEY`, `METERLINE_INTAKE_MODEL`, and an optional `METERLINE_INTAKE_BASE_URL`. It requires `METERLINE_INTAKE_DAILY_BUDGET_USD` and `METERLINE_INTAKE_RESERVATION_USD` before making a provider call. The current limiter and budget reservation are process-local; a shared atomic store is required before production deployment.
+
+Saved reports, public routes, email, and company details remain future milestones. When implemented, each saved report must preserve the evaluated result and pricing version so public figures stay stable when rates change.
 
 Use managed Postgres for immutable report snapshots and private leads. A single relational store supports unique report IDs, lead-to-report references and atomic budget reservations without introducing a new service at this scale. Generate the social preview from the public snapshot and cache it by report ID. Keep prompt text out of the public schema and the default operational logs.
 

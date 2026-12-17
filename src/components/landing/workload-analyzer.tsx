@@ -30,6 +30,12 @@ import {
   type Quality,
   type Task,
 } from "@/lib/model-registry";
+import {
+  inferredFieldNames,
+  intakeFieldLabels,
+  type IntakeOutput,
+  type InferredField,
+} from "@/lib/intake-schema";
 import SavingsReport from "./savings-report";
 
 const numericFields = [
@@ -89,7 +95,9 @@ const numericFields = [
 ] as const;
 
 type NumericField = (typeof numericFields)[number]["name"];
-type RowErrors = Partial<Record<NumericField | "comparisonModel", string>>;
+type RowErrors = Partial<
+  Record<NumericField | "currentModel" | "task" | "quality" | "comparisonModel", string>
+>;
 
 const maxRows = 50;
 const storageKey = "meterline.workloads.v1";
@@ -99,21 +107,17 @@ const draftSchema = z.object({
     .int()
     .positive()
     .max(Number.MAX_SAFE_INTEGER - maxRows),
-  currentModel: z.enum(modelIds),
+  currentModel: z.union([z.enum(modelIds), z.literal("")]),
   comparisonModel: z.union([
     z.enum(modelIds),
     z.literal("auto"),
     z.literal(""),
   ]),
-  task: z.enum([
-    "chat",
-    "extraction",
-    "summarization",
-    "code",
-    "rag",
-    "agentic",
+  task: z.union([
+    z.enum(["chat", "extraction", "summarization", "code", "rag", "agentic"]),
+    z.literal(""),
   ]),
-  quality: z.enum(["frontier", "balanced", "economy"]),
+  quality: z.union([z.enum(["frontier", "balanced", "economy"]), z.literal("")]),
   committed: z.boolean(),
   requests: z.string().max(32),
   inputTokens: z.string().max(32),
@@ -122,6 +126,7 @@ const draftSchema = z.object({
   cacheHitPercent: z.string().max(32),
   batchPercent: z.string().max(32),
   routingPercent: z.string().max(32),
+  inferredFields: z.array(z.enum(inferredFieldNames)).default([]),
 });
 
 type Draft = z.infer<typeof draftSchema>;
@@ -144,6 +149,7 @@ function newDraft(id: number): Draft {
     cacheHitPercent: "0",
     batchPercent: "0",
     routingPercent: "0",
+    inferredFields: [],
   };
 }
 
@@ -170,6 +176,9 @@ function loadDrafts() {
 
 function validateDraft(row: Draft): { errors: RowErrors; workload: Workload } {
   const errors: RowErrors = {};
+  if (!row.currentModel) errors.currentModel = "Choose the current model.";
+  if (!row.task) errors.task = "Choose a task type.";
+  if (!row.quality) errors.quality = "Choose a quality requirement.";
   const parsed = {} as Record<NumericField, number>;
   for (const field of numericFields) {
     const raw = row[field.name];
@@ -187,7 +196,11 @@ function validateDraft(row: Draft): { errors: RowErrors; workload: Workload } {
     }
   }
 
-  if (!errors.inputTokens && !errors.outputTokens) {
+  if (
+    row.currentModel &&
+    !errors.inputTokens &&
+    !errors.outputTokens
+  ) {
     const current = models[row.currentModel];
     const { inputTokens, outputTokens } = parsed;
     const problem = tokenProblem(current, inputTokens, outputTokens);
@@ -210,10 +223,10 @@ function validateDraft(row: Draft): { errors: RowErrors; workload: Workload } {
     errors,
     workload: {
       ...parsed,
-      currentModel: row.currentModel,
+      currentModel: row.currentModel || "gpt-5.4",
       comparisonModel: row.comparisonModel || undefined,
-      task: row.task,
-      quality: row.quality,
+      task: row.task || "chat",
+      quality: row.quality || "balanced",
       committed: row.committed,
     },
   };
@@ -232,8 +245,11 @@ function WorkloadFields({
   update: (patch: Partial<Draft>) => void;
   remove?: () => void;
 }) {
-  const provider = models[row.currentModel].provider;
+  const provider = row.currentModel ? models[row.currentModel].provider : "";
   const comparisonError = errors?.comparisonModel;
+  const currentModelError = errors?.currentModel;
+  const taskError = errors?.task;
+  const qualityError = errors?.quality;
 
   function usageInput(field: (typeof numericFields)[number]) {
     const id = `workload-${row.id}-${field.name}`;
@@ -288,6 +304,7 @@ function WorkloadFields({
           <select
             name="provider"
             value={provider}
+            aria-label={`Provider for workload ${number}`}
             className={controlClass}
             onChange={(event) => {
               const next = modelIds.find(
@@ -296,6 +313,7 @@ function WorkloadFields({
               if (next) update({ currentModel: next });
             }}
           >
+            {!provider && <option value="">Choose a provider</option>}
             {Object.entries(providers).map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
@@ -308,11 +326,17 @@ function WorkloadFields({
           <select
             name="currentModel"
             value={row.currentModel}
+            disabled={!provider}
+            aria-invalid={Boolean(currentModelError)}
+            aria-describedby={
+              currentModelError ? `workload-${row.id}-model-error` : undefined
+            }
             className={controlClass}
             onChange={(event) =>
               update({ currentModel: event.target.value as ModelId })
             }
           >
+            {!provider && <option value="">Choose a model</option>}
             {modelIds
               .filter((id) => models[id].provider === provider)
               .map((id) => (
@@ -321,38 +345,74 @@ function WorkloadFields({
                 </option>
               ))}
           </select>
+          {currentModelError && (
+            <span
+              id={`workload-${row.id}-model-error`}
+              className="field-error mt-1 block text-rose-800"
+            >
+              {currentModelError}
+            </span>
+          )}
         </label>
         <label className="min-w-0 text-sm font-medium text-slate-800">
           Task type
           <select
             name="task"
             value={row.task}
+            aria-invalid={Boolean(taskError)}
+            aria-describedby={
+              taskError ? `workload-${row.id}-task-error` : undefined
+            }
             className={controlClass}
             onChange={(event) => update({ task: event.target.value as Task })}
           >
+            {!row.task && <option value="">Choose a task type</option>}
             {Object.entries(taskLabels).map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
               </option>
             ))}
           </select>
+          {taskError && (
+            <span
+              id={`workload-${row.id}-task-error`}
+              className="field-error mt-1 block text-rose-800"
+            >
+              {taskError}
+            </span>
+          )}
         </label>
         <label className="min-w-0 text-sm font-medium text-slate-800">
           Quality requirement
           <select
             name="quality"
             value={row.quality}
+            aria-invalid={Boolean(qualityError)}
+            aria-describedby={
+              qualityError ? `workload-${row.id}-quality-error` : undefined
+            }
             className={controlClass}
             onChange={(event) =>
               update({ quality: event.target.value as Quality })
             }
           >
+            {!row.quality && (
+              <option value="">Choose a quality requirement</option>
+            )}
             {Object.entries(qualityLabels).map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
               </option>
             ))}
           </select>
+          {qualityError && (
+            <span
+              id={`workload-${row.id}-quality-error`}
+              className="field-error mt-1 block text-rose-800"
+            >
+              {qualityError}
+            </span>
+          )}
         </label>
         <label className="min-w-0 text-sm font-medium text-slate-800 sm:col-span-2">
           Compare with
@@ -455,13 +515,98 @@ export default function WorkloadAnalyzer() {
     null,
   );
   const [status, setStatus] = useState("");
+  const [intakeText, setIntakeText] = useState("");
+  const [intakeState, setIntakeState] = useState<
+    "idle" | "loading" | "success" | "error"
+  >("idle");
+  const [intakeError, setIntakeError] = useState("");
+  const [reviewRequired, setReviewRequired] = useState(() =>
+    rows.some((row) => row.inferredFields.length > 0),
+  );
+  const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
+  const calculateButton = useRef<HTMLButtonElement>(null);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+
+  function intakeToDrafts(output: IntakeOutput): Draft[] {
+    return output.workloads.map((line, index) => ({
+      id: nextId.current + index,
+      currentModel: line.currentModel ?? "",
+      comparisonModel: line.comparisonModel ?? "",
+      task: line.task ?? "",
+      quality: line.quality ?? "",
+      committed: line.committed ?? false,
+      requests: line.requests === null ? "" : String(line.requests),
+      inputTokens: line.inputTokens === null ? "" : String(line.inputTokens),
+      outputTokens:
+        line.outputTokens === null ? "" : String(line.outputTokens),
+      prefixPercent:
+        line.prefixPercent === null ? "" : String(line.prefixPercent),
+      cacheHitPercent:
+        line.cacheHitPercent === null ? "" : String(line.cacheHitPercent),
+      batchPercent: line.batchPercent === null ? "" : String(line.batchPercent),
+      routingPercent:
+        line.routingPercent === null ? "" : String(line.routingPercent),
+      inferredFields: line.inferredFields,
+    }));
+  }
+
+  async function extractIntake(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIntakeState("loading");
+    setIntakeError("");
+    try {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 12_000);
+      let response: Response;
+      try {
+        response = await fetch("/api/intake", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ description: intakeText }),
+          signal: controller.signal,
+        });
+      } finally {
+        window.clearTimeout(timeout);
+      }
+      const payload = (await response.json()) as {
+        data?: IntakeOutput;
+        error?: { message?: string };
+      };
+      if (!response.ok || !payload.data) {
+        throw new Error(
+          payload.error?.message ??
+            "AI intake did not return workload data. Use the manual editor below.",
+        );
+      }
+
+      const nextRows = intakeToDrafts(payload.data);
+      if (nextRows.length === 0) {
+        throw new Error("No workload was identified. Use the manual editor below.");
+      }
+      nextId.current += nextRows.length;
+      updateRows(nextRows);
+      setReviewRequired(true);
+      setReviewConfirmed(false);
+      setIntakeState("success");
+      setStatus("Workloads extracted. Review every value before calculating.");
+      requestAnimationFrame(() => reviewHeading.current?.focus());
+    } catch (error) {
+      setIntakeState("error");
+      setIntakeError(
+        error instanceof Error
+          ? error.message
+          : "AI intake failed. Use the manual editor below.",
+      );
+    }
+  }
 
   function updateRows(next: Draft[]) {
     setRows(next);
     setReport(null);
     setErrors({});
     setStatus("");
+    if (reviewRequired) setReviewConfirmed(false);
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(next));
       setStorageError(false);
@@ -481,6 +626,11 @@ export default function WorkloadAnalyzer() {
 
   function calculate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (reviewRequired && !reviewConfirmed) {
+      setStatus("Review the extracted values and confirm them before calculating.");
+      requestAnimationFrame(() => reviewHeading.current?.focus());
+      return;
+    }
     const form = event.currentTarget;
     const checked = rows.map(validateDraft);
     const issues = Object.fromEntries(
@@ -516,6 +666,91 @@ export default function WorkloadAnalyzer() {
 
   return (
     <div className="min-w-0">
+      <section
+        aria-labelledby="intake-title"
+        className="workbench-panel mb-5 space-y-4"
+      >
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+            Optional AI intake
+          </p>
+          <h3 id="intake-title" className="mt-1 text-xl font-semibold tracking-tight">
+            Describe your workloads in plain English.
+          </h3>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Meterline extracts a draft only. Review and correct every field before any cost is calculated.
+          </p>
+        </div>
+        <form onSubmit={extractIntake} className="space-y-3">
+          <label htmlFor="intake-description" className="block text-sm font-medium">
+            Workload description
+          </label>
+          <textarea
+            id="intake-description"
+            name="description"
+            value={intakeText}
+            onChange={(event) => setIntakeText(event.target.value)}
+            maxLength={4_000}
+            rows={4}
+            required
+            spellCheck
+            autoComplete="off"
+            placeholder="e.g. A support bot handles 40,000 chats monthly on GPT-5.4 with a long shared system prompt…"
+            aria-describedby="intake-description-hint intake-status"
+            className={`${controlClass} min-h-32 resize-y py-3`}
+          />
+          <p id="intake-description-hint" className="text-xs text-muted-foreground">
+            Up to 4,000 characters. Do not include API keys, invoices, or customer data.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" className={buttonClass} disabled={intakeState === "loading"}>
+              {intakeState === "loading" ? "Extracting…" : "Extract workloads"}
+              {intakeState !== "loading" && <ArrowRight aria-hidden="true" />}
+            </Button>
+            <span id="intake-status" role="status" aria-live="polite" className="text-sm text-muted-foreground">
+              {intakeState === "loading" ? "Reading the description…" : ""}
+            </span>
+          </div>
+          {intakeError && (
+            <p role="alert" className="text-sm text-rose-800">
+              {intakeError} The manual editor remains available below.
+            </p>
+          )}
+        </form>
+      </section>
+      {reviewRequired && (
+        <section
+          aria-labelledby="review-title"
+          className="mb-5 rounded-lg border border-primary/30 bg-accent/60 p-4"
+        >
+          <h3
+            id="review-title"
+            ref={reviewHeading}
+            tabIndex={-1}
+            className="text-base font-semibold outline-none"
+          >
+            Review extracted workloads
+          </h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {reviewConfirmed
+              ? "You reviewed these values. Editing any field will require confirmation again."
+              : "Fields inferred from your description are marked below. Correct missing or uncertain values, then confirm before calculating."}
+          </p>
+          {!reviewConfirmed && (
+            <Button
+              type="button"
+              className={`${buttonClass} mt-3`}
+              onClick={() => {
+                setReviewConfirmed(true);
+                setStatus("Values reviewed. You can calculate savings now.");
+                requestAnimationFrame(() => calculateButton.current?.focus());
+              }}
+            >
+              Confirm reviewed values
+            </Button>
+          )}
+        </section>
+      )}
       <form
         noValidate
         onSubmit={calculate}
@@ -563,6 +798,13 @@ export default function WorkloadAnalyzer() {
                         }
                   }
                 />
+                {row.inferredFields.length > 0 && (
+                  <p className="mt-2 px-1 text-xs text-muted-foreground">
+                    Inferred from your description: {row.inferredFields
+                      .map((field: InferredField) => intakeFieldLabels[field])
+                      .join(", ")}. Review these values before confirming.
+                  </p>
+                )}
               </motion.div>
             ))}
           </AnimatePresence>
@@ -578,8 +820,15 @@ export default function WorkloadAnalyzer() {
           >
             <Plus aria-hidden="true" /> Add workload
           </Button>
-          <Button type="submit" className={buttonClass}>
-            Calculate savings <ArrowRight aria-hidden="true" />
+          <Button
+            ref={calculateButton}
+            type="submit"
+            className={buttonClass}
+            disabled={reviewRequired && !reviewConfirmed}
+          >
+            {reviewRequired && !reviewConfirmed
+              ? "Confirm values to calculate"
+              : "Calculate savings"} <ArrowRight aria-hidden="true" />
           </Button>
           {removed && rows.length < maxRows && (
             <Button

@@ -12,6 +12,23 @@ npm run build
 
 The Node test runner strips TypeScript types and uses the same deterministic cost engine as the homepage.
 
+### AI intake service tests
+
+Run `npm test`. `tests/intake-service.test.mjs` injects a mocked provider and
+covers:
+
+- valid structured output with explicit inferred fields;
+- malformed JSON and invalid structured output;
+- out-of-range percentages and invalid token values;
+- unsupported model IDs;
+- oversized descriptions rejected before a provider call;
+- missing budget policy rejected before a provider call;
+- provider errors and timeout fallback;
+- the local per-IP rate limit.
+
+The intake tests do not use a real API key. The route itself remains a thin
+HTTP boundary around the tested service contract.
+
 | Automated test in [tests/cost-engine.test.mjs](tests/cost-engine.test.mjs) | Coverage |
 | --- | --- |
 | Model switching, batching, and caching do not double-count savings | The model price changes first, then only online traffic contributes cache savings. The lever deltas sum to the report. |
