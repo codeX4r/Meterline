@@ -71,6 +71,30 @@ test("accepts valid structured output and preserves inferred fields", async () =
   assert.deepEqual(result.workloads[0].inferredFields, ["requests", "prefixPercent"]);
 });
 
+test("formats Gemini OpenAI-compatible requests without deprecated temperature", async () => {
+  setup();
+  let requestUrl;
+  let requestBody;
+  const result = await intake("30k chats", {
+    config: {
+      ...config,
+      model: "gemini-3.5-flash-lite",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+    },
+    ip: "gemini-request",
+    fetchImpl: async (url, init) => {
+      requestUrl = url;
+      requestBody = JSON.parse(init.body);
+      return providerResponse(output());
+    },
+  });
+  assert.equal(result.workloads.length, 1);
+  assert.equal(requestUrl, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+  assert.equal(requestBody.model, "gemini-3.5-flash-lite");
+  assert.equal("temperature" in requestBody, false);
+  assert.equal(requestBody.response_format.type, "json_schema");
+});
+
 test("rejects malformed provider JSON", async () => {
   setup();
   await assert.rejects(

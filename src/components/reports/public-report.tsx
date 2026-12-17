@@ -66,6 +66,12 @@ export default function PublicReport({ snapshot }: { snapshot: PublicReportSnaps
                 {line.currentModel.label} → {line.comparisonModel.label}
                 {line.routingModel ? ` · routing to ${line.routingModel.label}` : ""}
               </p>
+              <dl className="mb-4 grid grid-cols-2 gap-3 text-sm text-slate-600 sm:grid-cols-4">
+                <div><dt>Requests/month</dt><dd className="font-medium tabular-nums text-slate-950">{snapshot.workloads[index]?.requests.toLocaleString()}</dd></div>
+                <div><dt>Input tokens/request</dt><dd className="font-medium tabular-nums text-slate-950">{snapshot.workloads[index]?.inputTokens.toLocaleString()}</dd></div>
+                <div><dt>Output tokens/request</dt><dd className="font-medium tabular-nums text-slate-950">{snapshot.workloads[index]?.outputTokens.toLocaleString()}</dd></div>
+                <div><dt>Task / quality</dt><dd className="font-medium text-slate-950">{snapshot.workloads[index]?.task} / {snapshot.workloads[index]?.quality}</dd></div>
+              </dl>
               <Figures {...line} />
               {line.notices.length > 0 && (
                 <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-amber-900">

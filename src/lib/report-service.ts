@@ -88,6 +88,7 @@ export function buildReportSnapshot(
     schemaVersion: REPORT_SCHEMA_VERSION,
     catalogChecked,
     calculatedAt: calculatedAt.toISOString(),
+    workloads: validatedWorkloads,
     report: publicReport(report),
   });
 }

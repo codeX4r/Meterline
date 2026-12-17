@@ -1,9 +1,9 @@
 # Plain-English intake prompts
 
-The AI intake uses one server-side structured call. The provider receives no
-pricing instructions and never calculates spend. The server validates the
-response against the same model IDs and workload limits used by the manual
-editor before showing a review form.
+The AI intake uses one server-side structured call. The configured Gemini
+OpenAI-compatible endpoint receives no pricing instructions and never
+calculates spend. The server validates the response against the same model IDs
+and workload limits used by the manual editor before showing a review form.
 
 ## System prompt
 
@@ -21,7 +21,8 @@ information. Do not calculate spend, recommend a model, or include prose
 outside the JSON schema.
 
 Every field named in inferredFields must be non-null. The application validates
-limits and calculates costs only after the user reviews the result.
+limits and calculates costs only after the user reviews the result. Gemini
+requests omit sampling parameters that are deprecated for Gemini 3.x models.
 ```
 
 ## User message
@@ -76,6 +77,10 @@ are rejected before calculation.
 - The description is limited to 4,000 characters and the request body to
   16,000 bytes.
 - The provider request caps the structured response at 1,200 completion tokens.
+- Gemini uses the OpenAI-compatible endpoint configured by
+  `METERLINE_INTAKE_BASE_URL` and authenticates with the server-side API key.
+- No paid model fallback is configured. The selected model must be verified
+  against the account's model list and free-tier eligibility before live use.
 - The provider API key and model are read only from server-side environment
   variables.
 - The route requires `METERLINE_INTAKE_DAILY_BUDGET_USD` and

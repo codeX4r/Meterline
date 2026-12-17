@@ -36,6 +36,7 @@ export type ServerStore = {
     retentionSeconds: number,
   ): Promise<PublicReportSnapshot>;
   getReportSnapshot(reportId: string): Promise<PublicReportSnapshot | null>;
+  updateReportEmailStatus?(reportId: string, status: "sent" | "failed"): Promise<void>;
 };
 
 export class StoreUnavailable extends Error {
@@ -242,6 +243,124 @@ class UpstashRestStore implements ServerStore {
   }
 }
 
+type ReportRow = {
+  id: string;
+  schema_version: 1;
+  catalog_checked: string;
+  calculated_at: string;
+  workloads: unknown;
+  report: unknown;
+};
+
+class SupabaseReportStore {
+  private readonly baseUrl: string;
+  private readonly key: string;
+
+  constructor(url: string, key: string) {
+    this.baseUrl = `${url.replace(/\/$/, "")}/rest/v1`;
+    this.key = key;
+  }
+
+  private async request(path: string, init: RequestInit = {}) {
+    let response: Response;
+    try {
+      response = await fetch(`${this.baseUrl}${path}`, {
+        ...init,
+        headers: {
+          apikey: this.key,
+          Authorization: `Bearer ${this.key}`,
+          "Content-Type": "application/json",
+          ...(init.headers ?? {}),
+        },
+        cache: "no-store",
+      });
+    } catch {
+      throw new StoreUnavailable();
+    }
+    if (!response.ok) throw new StoreUnavailable();
+    return response;
+  }
+
+  async putReportSnapshot(snapshot: PublicReportSnapshot, lead: LeadFields, idempotencyKey: string) {
+    const validated = publicReportSnapshotSchema.parse(snapshot);
+    const inserted = await this.request("/meterline_reports", {
+      method: "POST",
+      headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
+      body: JSON.stringify({
+        id: validated.reportId,
+        idempotency_key: idempotencyKey,
+        schema_version: validated.schemaVersion,
+        catalog_checked: validated.catalogChecked,
+        calculated_at: validated.calculatedAt,
+        workloads: validated.workloads,
+        report: validated.report,
+      }),
+    });
+    let rows = (await inserted.json()) as ReportRow[];
+    if (rows.length === 0) {
+      const existing = await this.request(`/meterline_reports?select=id,schema_version,catalog_checked,calculated_at,workloads,report&idempotency_key=eq.${encodeURIComponent(idempotencyKey)}&limit=1`);
+      rows = (await existing.json()) as ReportRow[];
+    }
+    const saved = rows[0];
+    if (!saved) throw new StoreUnavailable();
+    await this.request("/meterline_report_leads", {
+      method: "POST",
+      headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+      body: JSON.stringify({
+        report_id: saved.id,
+        email: lead.email ?? null,
+        company: lead.company ?? null,
+        role: lead.role ?? null,
+        spend_band: lead.spendBand ?? null,
+        email_status: lead.email ? "pending" : "not_requested",
+      }),
+    });
+    return this.toSnapshot(saved);
+  }
+
+  async getReportSnapshot(reportId: string) {
+    if (!validateReportId(reportId)) return null;
+    const response = await this.request(`/meterline_reports?select=id,schema_version,catalog_checked,calculated_at,workloads,report&id=eq.${encodeURIComponent(reportId)}&limit=1`);
+    const rows = (await response.json()) as ReportRow[];
+    return rows[0] ? this.toSnapshot(rows[0]) : null;
+  }
+
+  async updateReportEmailStatus(reportId: string, status: "sent" | "failed") {
+    await this.request(`/meterline_report_leads?report_id=eq.${encodeURIComponent(reportId)}`, {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ email_status: status, emailed_at: status === "sent" ? new Date().toISOString() : null }),
+    });
+  }
+
+  private toSnapshot(row: ReportRow) {
+    return publicReportSnapshotSchema.parse({
+      reportId: row.id,
+      schemaVersion: row.schema_version,
+      catalogChecked: row.catalog_checked,
+      calculatedAt: row.calculated_at,
+      workloads: row.workloads,
+      report: row.report,
+    });
+  }
+}
+
+class CompositeServerStore implements ServerStore {
+  private readonly safety: UpstashRestStore;
+  private readonly reports: SupabaseReportStore;
+
+  constructor(safety: UpstashRestStore, reports: SupabaseReportStore) {
+    this.safety = safety;
+    this.reports = reports;
+  }
+  consumeRateLimit(...args: Parameters<ServerStore["consumeRateLimit"]>) { return this.safety.consumeRateLimit(...args); }
+  reserveBudget(...args: Parameters<ServerStore["reserveBudget"]>) { return this.safety.reserveBudget(...args); }
+  reconcileBudget(...args: Parameters<ServerStore["reconcileBudget"]>) { return this.safety.reconcileBudget(...args); }
+  putReportSnapshot(snapshot: PublicReportSnapshot, lead: LeadFields, idempotencyKey: string, retentionSeconds: number) { void retentionSeconds; return this.reports.putReportSnapshot(snapshot, lead, idempotencyKey); }
+  getReportSnapshot(reportId: string) { return this.reports.getReportSnapshot(reportId); }
+  updateReportEmailStatus(reportId: string, status: "sent" | "failed") { return this.reports.updateReportEmailStatus(reportId, status); }
+}
+
 export function getServerStore(): ServerStore {
   const status = getStoreConfigurationStatus();
   if (!status.configured) throw new StoreUnavailable();
@@ -252,9 +371,18 @@ export function getServerStore(): ServerStore {
     developmentGlobal.__meterlineDevelopmentStore ??= createMemoryStoreForTests();
     return developmentGlobal.__meterlineDevelopmentStore;
   }
-  const url = process.env.METERLINE_REDIS_REST_URL!.trim();
-  const token = process.env.METERLINE_REDIS_REST_TOKEN!.trim();
-  return new UpstashRestStore(url.replace(/\/$/, ""), token);
+  const redisUrl = process.env.METERLINE_REDIS_REST_URL!.trim();
+  const redisToken = process.env.METERLINE_REDIS_REST_TOKEN!.trim();
+  const supabaseUrl = process.env.METERLINE_SUPABASE_URL?.trim();
+  const supabaseKey = process.env.METERLINE_SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const redisStore = new UpstashRestStore(redisUrl, redisToken);
+  // Upstash is the complete default store. Supabase remains optional for
+  // deployments that already provisioned the alternate report adapter.
+  if (!supabaseUrl || !supabaseKey) return redisStore;
+  return new CompositeServerStore(
+    redisStore,
+    new SupabaseReportStore(supabaseUrl, supabaseKey),
+  );
 }
 
 export function getStoreConfigurationStatus(): StoreConfigurationStatus {

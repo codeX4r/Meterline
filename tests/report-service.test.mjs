@@ -90,6 +90,36 @@ test("reports exact safe names for missing report-store variables", () => {
   }
 });
 
+test("Redis-only production configuration does not require Supabase", () => {
+  const values = {
+    redisUrl: process.env.METERLINE_REDIS_REST_URL,
+    redisToken: process.env.METERLINE_REDIS_REST_TOKEN,
+    supabaseUrl: process.env.METERLINE_SUPABASE_URL,
+    supabaseKey: process.env.METERLINE_SUPABASE_SERVICE_ROLE_KEY,
+    mode: process.env.METERLINE_DEV_STORAGE,
+  };
+  process.env.METERLINE_REDIS_REST_URL = "https://redis.example.test";
+  process.env.METERLINE_REDIS_REST_TOKEN = "test-token";
+  delete process.env.METERLINE_SUPABASE_URL;
+  delete process.env.METERLINE_SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.METERLINE_DEV_STORAGE;
+  try {
+    assert.doesNotThrow(() => getServerStore());
+    assert.deepEqual(getStoreConfigurationStatus().missing, []);
+  } finally {
+    for (const [name, value] of [
+      ["METERLINE_REDIS_REST_URL", values.redisUrl],
+      ["METERLINE_REDIS_REST_TOKEN", values.redisToken],
+      ["METERLINE_SUPABASE_URL", values.supabaseUrl],
+      ["METERLINE_SUPABASE_SERVICE_ROLE_KEY", values.supabaseKey],
+      ["METERLINE_DEV_STORAGE", values.mode],
+    ]) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
 test("explicit development storage returns one reload-stable store", () => {
   const url = process.env.METERLINE_REDIS_REST_URL;
   const token = process.env.METERLINE_REDIS_REST_TOKEN;

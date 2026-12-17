@@ -25,29 +25,39 @@ The current manual estimator requires no environment variables. The production b
 
 ## Current status
 
-The redesigned homepage, optional plain-English intake, manual workload editor, and results report are complete and verified locally. AI intake extracts a bounded draft on the server, marks inferred fields, and requires review before the deterministic cost engine runs. Pricing assumptions expand inside each workload. The report presents monthly and annual spend, savings, and their underlying rates. The interface uses CSS motion and honors the system?s reduced-motion preference.
+The redesigned homepage, optional plain-English intake, manual workload editor, results report, durable report storage, and transactional report email are implemented and verified locally. AI intake extracts a bounded draft on the server, marks inferred fields, and requires review before the deterministic cost engine runs. Pricing assumptions expand inside each workload. The report presents monthly and annual spend, workload volumes, savings, and their underlying rates. The interface uses CSS motion and honors the system?s reduced-motion preference.
 
-The last redesign verification passed lint, TypeScript, the production build, eight engine tests, and two Playwright tests. The later MeterLine naming correction passed TypeScript and desktop and mobile browser checks. See [TESTS.md](TESTS.md) for coverage and browser setup.
+The last redesign verification passed lint, TypeScript, the production build, eight engine tests, and two Playwright tests. The later MeterLine naming correction passed TypeScript and desktop and mobile browser checks. See [TESTS.md](docs/TESTS.md) for coverage and browser setup.
 
-Desktop, mobile, and report screenshots were captured during local QA. The public deployment URL, demo video, and screenshots in the submission repository are pending. Public report sharing and dynamic social previews are implemented; email delivery, deployment, and the three customer interviews are still pending.
+Desktop, mobile, and report screenshots were captured during local QA. The public deployment URL, demo video, and committed submission screenshots are still pending. Public report sharing and dynamic social previews use Supabase Postgres for durable reports, Redis for shared rate and budget controls, and Resend for transactional email when configured. Deployment and the three customer interviews remain external submission work. See [DELIVERABLES.md](DELIVERABLES.md).
 
 AI intake requires server-side `METERLINE_INTAKE_API_KEY`,
 `METERLINE_INTAKE_MODEL`, `METERLINE_INTAKE_DAILY_BUDGET_USD`,
 `METERLINE_INTAKE_RESERVATION_USD`, `METERLINE_REDIS_REST_URL`, and
 `METERLINE_REDIS_REST_TOKEN`. `METERLINE_INTAKE_BASE_URL` can point to a
 compatible provider endpoint; `METERLINE_INTAKE_TIMEOUT_MS` is optional. The
-shared Redis REST store provides atomic IP-window limits, daily budget
-reservations, and expiring report snapshots. If the budget, provider, or store
+shared Redis REST store provides atomic IP-window limits and daily budget
+reservations. Supabase stores durable public report snapshots and private lead
+records; `METERLINE_SUPABASE_URL` and
+`METERLINE_SUPABASE_SERVICE_ROLE_KEY` are required in production.
+`METERLINE_RESEND_API_KEY` and
+`METERLINE_EMAIL_FROM` enable the required transactional report email. If the budget, provider, or store
 configuration is missing, AI and saving fail closed while the local manual
 calculator remains available.
+
+The configured Gemini path uses
+`https://generativelanguage.googleapis.com/v1beta/openai/` with Bearer
+authentication and one bounded structured call. Verify `gemini-3.5-flash-lite`
+with the Gemini `/models` endpoint before enabling live intake. The app makes
+no paid-model fallback request; Google account billing and free-tier
+eligibility remain external provider controls.
 
 Reports are saved with **Save and share report** after calculation. The public
 route exposes only an allowlisted immutable result snapshot and pricing catalog
 version. Email, company, role, and spend-band fields are private lead data and
-are never returned by the public route or Open Graph image. Snapshots expire
-after `METERLINE_REPORT_RETENTION_SECONDS` (default: 90 days). The Redis store
-is required for multi-instance deployment; the test-only in-memory adapter is
-not a production fallback.
+are never returned by the public route or Open Graph image. Reports are stored
+durably in Upstash Redis by default. The test-only in-memory adapter is not a
+production fallback.
 
 ### Local configuration
 
@@ -63,9 +73,10 @@ This enables `METERLINE_INTAKE_DEV_MOCK=true` and
 `METERLINE_DEV_STORAGE=memory`. The UI labels extracted values as development
 sample data, and the mock still applies the configured budget guard. These flags
 are ignored in production. For real intake and shared report persistence,
-remove both development flags and provide the Redis and provider variables
-listed above. `METERLINE_INTAKE_BASE_URL` is optional because the implementation
-defaults to `https://api.openai.com/v1`.
+remove both development flags and provide the Redis, Supabase, and provider
+variables listed above. For live Gemini mode, set
+`METERLINE_INTAKE_DEV_MOCK=false`, `METERLINE_DEV_STORAGE=false`, provide the
+Redis and Gemini variables, and verify the selected model first.
 
 ## Decisions
 
@@ -75,4 +86,11 @@ defaults to `https://api.openai.com/v1`.
 4. **Keep forecast token volumes fixed.** The same inputs make cost differences reproducible. Model tokenizers and billed reasoning can change the real bill.
 5. **Price batch and online traffic separately.** Routing replaces the applicable net online cost and the optional commitment applies last. A separate batch-cache forecast needs batch-specific usage assumptions.
 
-[Design system](DESIGN_SYSTEM.md) · [Architecture](ARCHITECTURE.md) · [Pricing sources](PRICING_SOURCES.md) · [Quality placements](MODEL_TIERS.md) · [Tests](TESTS.md) · [Build log](BUILD_LOG.md)
+## Submission evidence
+
+- Live URL: pending deployment.
+- Demo video: pending recording and upload.
+- Screenshots: local QA captures exist outside the submission directory; add at least three committed images before submitting.
+- Customer conversations: pending three real interviews. No participant notes or quotes are fabricated in this repository.
+
+[Design system](docs/DESIGN_SYSTEM.md) · [Architecture](docs/ARCHITECTURE.md) · [Pricing sources](docs/PRICING_SOURCES.md) · [Quality placements](docs/MODEL_TIERS.md) · [Tests](docs/TESTS.md) · [Build log](docs/BUILD_LOG.md)

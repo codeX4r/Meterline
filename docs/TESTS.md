@@ -25,6 +25,8 @@ covers:
 - missing budget policy rejected before a provider call;
 - provider errors and timeout fallback;
 - the injected shared-store per-IP rate limit.
+- Gemini OpenAI-compatible request formatting without deprecated sampling
+  parameters;
 
 The intake tests do not use a real API key. The route itself remains a thin
 HTTP boundary around the tested service contract.
@@ -37,19 +39,20 @@ covers:
 - atomic concurrent budget reservations and the daily ceiling;
 - reservation release after failure and shared rate-limit behavior;
 - fail-closed behavior when production store configuration is unavailable;
+- Redis-only production configuration without Supabase credentials;
 - validated immutable snapshot write/read, idempotent retry, and pricing-version preservation;
 - cryptographically sized report IDs and invalid/not-found reads;
-- public-field allowlisting, private lead-field exclusion, and the Open Graph savings projection.
+- public-field allowlisting, private lead-field exclusion, workload-volume persistence, and the Open Graph savings projection.
 
-CI does not need Redis, provider credentials, email credentials, or a deployment
-URL. The in-memory adapter is never selected by production code.
+CI does not need Redis, Supabase, provider credentials, email credentials, or a
+deployment URL. The in-memory adapter is never selected by production code.
 
 For a manual local browser check without credentials, copy `.env.example` to
 `.env.local` and run `npm.cmd run dev`. The explicit development mock reaches
 the editable review step and labels its sample values. It is not a production
 provider substitute.
 
-| Automated test in [tests/cost-engine.test.mjs](tests/cost-engine.test.mjs) | Coverage |
+| Automated test in [tests/cost-engine.test.mjs](../tests/cost-engine.test.mjs) | Coverage |
 | --- | --- |
 | Model switching, batching, and caching do not double-count savings | The model price changes first, then only online traffic contributes cache savings. The lever deltas sum to the report. |
 | Repeated-prefix tokens alone do not earn cache savings | A workload with a 50% repeated prefix and zero hits receives zero cache savings. |
@@ -88,5 +91,6 @@ The existing Playwright suite remains the release check for the manual flow,
 keyboard navigation, reload persistence, responsive layout, and axe coverage.
 The save/share flow intentionally reports a retryable failure when no shared
 store is configured; a successful public URL and image require an external
-Redis project and therefore must be verified in an environment with those
-variables. No browser or deployment result is claimed without that run.
+Redis, Supabase, and Resend configuration and therefore must be verified in an
+environment with those variables. No browser or deployment result is claimed
+without that run.

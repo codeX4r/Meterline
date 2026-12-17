@@ -88,6 +88,7 @@ export const publicReportSnapshotSchema = z
     schemaVersion: z.literal(1),
     catalogChecked: z.literal(catalogChecked),
     calculatedAt: z.string().datetime({ offset: true }),
+    workloads: reportWorkloadsSchema,
     report: publicReportSchema,
   })
   .strict();

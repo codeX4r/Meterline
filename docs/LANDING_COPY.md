@@ -28,9 +28,18 @@ Open your provider’s usage dashboard or logs. Divide total input and billed ou
 
 MeterLine uses published text-token rates and the volumes you enter. Check the baseline against your invoice, especially if you already receive discounts or use different pricing tiers.
 
-### What happens to my usage data?
+### Is my data stored?
 
-The calculator runs in your browser. Workload inputs are saved locally so you can pick up where you left off.
+Manual drafts stay in your browser's local storage. If you choose **Save and
+share report**, validated workload volumes and modeled results are stored in the
+server database so the public report URL works. Email, company, role, and
+spend-band are stored privately and never appear in the public report.
+
+### How is my data protected?
+
+The public report contains only the allowlisted model, volume, pricing, and
+savings projection. Lead fields are stored separately and are not read by the
+public report or its social preview.
 
 ### Can I use a report to choose a model?
 

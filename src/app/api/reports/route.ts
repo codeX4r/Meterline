@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sendReportEmail } from "@/lib/email-service";
 import { saveReportSnapshot } from "@/lib/report-service";
 import {
   reportSaveRequestSchema,
@@ -45,16 +46,29 @@ export async function POST(request: Request) {
   }
 
   try {
+    const store = getServerStore();
     const snapshot = await saveReportSnapshot(
       parsed.workloads,
       parsed.lead,
       parsed.idempotencyKey,
       {
-        store: getServerStore(),
+        store,
         retentionSeconds: getReportRetentionSeconds(),
       },
     );
     const url = new URL(`/reports/${snapshot.reportId}`, request.url).toString();
+    if (parsed.lead.email) {
+      try {
+        await sendReportEmail(parsed.lead.email, url, parsed.idempotencyKey);
+        await store.updateReportEmailStatus?.(snapshot.reportId, "sent");
+      } catch {
+        try {
+          await store.updateReportEmailStatus?.(snapshot.reportId, "failed");
+        } catch {
+          // A report that was already persisted must remain usable if email-status bookkeeping is unavailable.
+        }
+      }
+    }
     return jsonResponse({ data: { reportId: snapshot.reportId, url } }, 201);
   } catch (error) {
     if (error instanceof StoreUnavailable) {
