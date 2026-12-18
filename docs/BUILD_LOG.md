@@ -28,7 +28,7 @@ listed as shipped work.
 
 ## Day 4 – 2026-12-18
 **Hours worked:** 2
-**Shipped today:** AWS SES integration ; setup Supabase properly with migration on cloud
+**Shipped today:** AWS SES integration ; setup Supabase properly with migration on cloud ; improving report page UI
 **Learned:** AWS SES setup
 **Stuck on:**
 **Tomorrow:**
