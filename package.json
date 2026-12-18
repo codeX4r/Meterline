@@ -12,6 +12,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1193.0",
     "@base-ui/react": "^1.9.0",
     "@gsap/react": "^2.1.2",
     "@react-three/drei": "^10.7.9",

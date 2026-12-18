@@ -59,7 +59,12 @@ export async function POST(request: Request) {
     const url = new URL(`/reports/${snapshot.reportId}`, request.url).toString();
     if (parsed.lead.email) {
       try {
-        await sendReportEmail(parsed.lead.email, url, parsed.idempotencyKey);
+        await sendReportEmail({
+          to: parsed.lead.email,
+          reportUrl: url,
+          idempotencyKey: parsed.idempotencyKey,
+          snapshot,
+        });
         await store.updateReportEmailStatus?.(snapshot.reportId, "sent");
       } catch {
         try {
