@@ -83,6 +83,16 @@ test("sends a validated Resend email with a stable idempotency key", async (t) =
   assert.equal(request.headers.Authorization, "Bearer re_test_secret");
   assert.equal(request.headers["Idempotency-Key"], "meterline-report-idempotency-key-1234");
   assert.match(request.body, /meterline\.example/);
+  const payload = JSON.parse(request.body);
+  assert.match(payload.html, /Hello,/);
+  assert.match(payload.html, /Thank you for using Meterline/);
+  assert.match(payload.html, /Estimated monthly savings/);
+  assert.match(payload.html, /View full report/);
+  assert.match(payload.text, /Hello,/);
+  assert.match(payload.text, /Thank you for using Meterline/);
+  assert.match(payload.text, /Current monthly spend/);
+  assert.equal(payload.attachments[0].filename, "meterline-report-report123456789012345678.pdf");
+  assert.match(Buffer.from(payload.attachments[0].content, "base64").toString("ascii", 0, 8), /^%PDF-1\.4/);
 });
 
 test("rejects invalid recipients and report snapshots before calling the provider", async (t) => {
