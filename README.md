@@ -78,6 +78,14 @@ variables listed above. For live Gemini mode, set
 `METERLINE_INTAKE_DEV_MOCK=false`, `METERLINE_DEV_STORAGE=false`, provide the
 Redis and Gemini variables, and verify the selected model first.
 
+For report email, set `METERLINE_EMAIL_PROVIDER=resend`,
+`METERLINE_RESEND_API_KEY`, and either `METERLINE_RESEND_FROM_EMAIL` or
+`METERLINE_EMAIL_FROM`. The API key remains server-side. Email is attempted only
+when the user submits the save/share form after the report is visible; the
+public report remains available if Resend is unavailable. Resend requests use
+the report idempotency key and an eight-second timeout. Configure the sender in
+Resend before using a production domain.
+
 ## Decisions
 
 1. **Calculate in the browser.** The manual flow needs no API key or network round trip. A versioned local draft survives reloads.

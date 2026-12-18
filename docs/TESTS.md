@@ -106,6 +106,10 @@ keyboard navigation, reload persistence, responsive layout, and axe coverage.
 The save/share flow fails closed when shared storage is unavailable. The
 configured deployment uses Redis for shared safety state and Supabase for
 persistent reports. Email configuration is optional for creating a public URL.
+`tests/email-service.test.mjs` mocks the provider boundary and covers redacted
+configuration status, successful Resend delivery, invalid recipient and report
+validation, provider failure, timeout, and duplicate retry idempotency headers.
+These tests never contact Resend or send a real email.
 Direct API verification returned 201 for saving, 200 for the report and Open
 Graph image after a production server restart, 404 for an invalid ID, and 503
 for saving with rejected database credentials. Concurrent retries left one

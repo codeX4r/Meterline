@@ -1,5 +1,7 @@
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
-import type { PublicReportSnapshot } from "./report-schema";
+import { z } from "zod";
+import type { PublicReportSnapshot } from "./report-schema.ts";
+import { publicReportSnapshotSchema } from "./report-schema.ts";
 
 type ReportEmailOptions = {
   to: string | string[];
@@ -7,6 +9,44 @@ type ReportEmailOptions = {
   idempotencyKey: string;
   snapshot: PublicReportSnapshot;
 };
+
+const recipientSchema = z.union([
+  z.string().trim().email().max(254),
+  z.array(z.string().trim().email().max(254)).min(1),
+]);
+
+const reportEmailOptionsSchema = z.object({
+  to: recipientSchema,
+  reportUrl: z.string().url().refine((value) => ["http:", "https:"].includes(new URL(value).protocol)),
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
+  snapshot: publicReportSnapshotSchema,
+});
+
+export type EmailConfigurationStatus = {
+  provider: "ses" | "resend" | "unknown";
+  configured: boolean;
+  missing: string[];
+};
+
+export function getEmailConfigurationStatus(): EmailConfigurationStatus {
+  const rawProvider = process.env.METERLINE_EMAIL_PROVIDER?.trim().toLowerCase() || "ses";
+  if (rawProvider === "resend") {
+    const missing = [
+      !process.env.METERLINE_RESEND_API_KEY?.trim() ? "METERLINE_RESEND_API_KEY" : undefined,
+      !(process.env.METERLINE_RESEND_FROM_EMAIL?.trim() || process.env.METERLINE_EMAIL_FROM?.trim())
+        ? "METERLINE_RESEND_FROM_EMAIL or METERLINE_EMAIL_FROM"
+        : undefined,
+    ].filter((name): name is string => Boolean(name));
+    return { provider: "resend", configured: missing.length === 0, missing };
+  }
+  if (rawProvider === "ses") {
+    const missing = !process.env.METERLINE_SES_FROM_EMAIL?.trim()
+      ? ["METERLINE_SES_FROM_EMAIL"]
+      : [];
+    return { provider: "ses", configured: missing.length === 0, missing };
+  }
+  return { provider: "unknown", configured: false, missing: ["METERLINE_EMAIL_PROVIDER"] };
+}
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -104,6 +144,7 @@ async function sendWithResend({ to, reportUrl, idempotencyKey }: ReportEmailOpti
       "User-Agent": "meterline-optimizer/0.1",
       "Idempotency-Key": `meterline-report-${idempotencyKey}`,
     },
+    signal: AbortSignal.timeout(8_000),
     body: JSON.stringify({
       from,
       to: Array.isArray(to) ? to : [to],
@@ -115,12 +156,9 @@ async function sendWithResend({ to, reportUrl, idempotencyKey }: ReportEmailOpti
 }
 
 export async function sendReportEmail(options: ReportEmailOptions) {
+  const validated = reportEmailOptionsSchema.parse(options);
   const provider = process.env.METERLINE_EMAIL_PROVIDER?.trim().toLowerCase() || "ses";
-  if (provider === "resend") return sendWithResend(options);
-  try {
-    return await sendWithSes(options);
-  } catch (sesError) {
-    if (process.env.METERLINE_RESEND_API_KEY?.trim()) return sendWithResend(options);
-    throw sesError;
-  }
+  if (provider === "resend") return sendWithResend(validated);
+  if (provider === "ses") return sendWithSes(validated);
+  throw new Error("Unsupported email provider.");
 }

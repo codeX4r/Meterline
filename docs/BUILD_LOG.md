@@ -1,5 +1,9 @@
 # Build log
 
+## Day 5 – 2026-12-19
+
+**Hours worked:** 1 **Shipped today:** Verified the existing SES/Resend integration, added explicit Resend provider selection, runtime email/report validation, an eight-second Resend timeout, redacted configuration status, mocked email tests, and documentation updates. **Learned:** Cross-provider fallback can duplicate delivery after an accepted-but-failed transport response; provider choice must remain explicit. **Stuck on:** No real provider health check was performed because credentials and external sending were not authorized. **Tomorrow:** Verify the configured Resend sender and API health in the deployment environment without sending to a real recipient.
+
 This log is reconciled with the repository's Git history in IST. It records only work attributable to each calendar date. Hours are honest estimates because the repository does not contain a time tracker. Uncommitted changes are not listed as shipped work.
 
 ## Day 1 – 2026-12-15
