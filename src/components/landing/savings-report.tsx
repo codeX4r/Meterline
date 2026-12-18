@@ -35,7 +35,7 @@ function FiguresTable({ figures, label }: { figures: Figures; label: string }) {
   return (
     <table
       aria-label={label}
-      className="w-full table-fixed text-left text-xs tabular-nums [overflow-wrap:anywhere] sm:text-sm"
+      className="w-full table-fixed text-left text-xs tabular-nums wrap-anywhere sm:text-sm"
     >
       <thead className="text-slate-600">
         <tr>
@@ -173,18 +173,24 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
   const [saveState, setSaveState] = useState<"idle" | "saving" | "success" | "error">("idle");
   const [saveError, setSaveError] = useState("");
   const [publicUrl, setPublicUrl] = useState("");
-  const idempotencyKey = useRef("");
+  const idempotencyKey = useRef({ workloads: "", key: "" });
 
   async function saveAndShare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaveState("saving");
     setSaveError("");
-    if (!idempotencyKey.current) idempotencyKey.current = globalThis.crypto.randomUUID().replaceAll("-", "");
+    const workloadKey = JSON.stringify(workloads);
+    if (idempotencyKey.current.workloads !== workloadKey) {
+      idempotencyKey.current = {
+        workloads: workloadKey,
+        key: globalThis.crypto.randomUUID().replaceAll("-", ""),
+      };
+    }
     try {
       const response = await fetch("/api/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workloads, lead, idempotencyKey: idempotencyKey.current }),
+        body: JSON.stringify({ workloads, lead, idempotencyKey: idempotencyKey.current.key }),
       });
       const payload = (await response.json()) as { data?: { url?: string }; error?: { message?: string } };
       if (!response.ok || !payload.data?.url) throw new Error(payload.error?.message ?? "The report could not be saved.");
@@ -251,7 +257,7 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
           className="mt-5 min-w-0 rounded-lg border border-border bg-background p-3 sm:p-5"
         >
           <h4 className="font-semibold text-slate-950">Workload {index + 1}</h4>
-          <p className="my-2 break-words text-sm text-slate-800">
+          <p className="my-2 wrap-break-word text-sm text-slate-800">
             {line.comparisonModel === line.currentModel
               ? `Keep ${line.currentModel.label}`
               : `${line.currentModel.label} → ${line.comparisonModel.label}`}
@@ -361,20 +367,20 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
               <option value="prefer-not-to-say">Prefer not to say</option>
             </select>
           </label>
-          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-3 sm:col-span-2">
             <Button type="submit" className="min-h-11" disabled={saveState === "saving"}>
               {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved" : "Save and share report"}
             </Button>
             {saveState === "error" && (
-              <span role="alert" className="text-sm text-rose-800">{saveError} Try again.</span>
+              <span role="alert" className="min-w-0 flex-1 text-sm text-rose-800">{saveError}</span>
             )}
             {saveState === "success" && publicUrl && (
-              <a className="break-all text-sm text-primary underline underline-offset-2" href={publicUrl}>
+              <a className="min-w-0 break-all text-sm text-primary underline underline-offset-2" href={publicUrl}>
                 Open public report
               </a>
             )}
           </div>
-          {saveState === "success" && <p role="status" className="text-sm text-emerald-800 sm:col-span-2">Report saved. The link contains modeled results only.</p>}
+          {saveState === "success" && <p role="status" aria-live="polite" className="text-sm text-emerald-800 sm:col-span-2">Report saved. The link contains modeled results only.</p>}
         </form>
       </section>
     </section>

@@ -77,13 +77,17 @@ export async function POST(request: Request) {
     return jsonResponse({ data: { reportId: snapshot.reportId, url } }, 201);
   } catch (error) {
     if (error instanceof StoreUnavailable) {
+      console.error("Report save storage failure", error.diagnostics);
       const missing = getStoreConfigurationStatus().missing;
+      const accessDenied = error.diagnostics.status === 401 || error.diagnostics.status === 403;
       return jsonResponse({
         error: {
           code: "STORE_UNAVAILABLE",
           message: missing.length > 0
             ? `Reports need these server variables: ${missing.join(", ")}.`
-            : "Reports are temporarily unavailable. Try again later.",
+            : accessDenied
+              ? "Report storage needs server configuration. Please contact the site owner."
+              : "Reports are temporarily unavailable. Try again later.",
         },
       }, 503);
     }

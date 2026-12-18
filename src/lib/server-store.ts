@@ -40,9 +40,17 @@ export type ServerStore = {
 };
 
 export class StoreUnavailable extends Error {
-  constructor() {
+  readonly diagnostics: {
+    service?: "supabase" | "redis";
+    operation?: string;
+    status?: number;
+    code?: string;
+  };
+
+  constructor(diagnostics: StoreUnavailable["diagnostics"] = {}) {
     super("The shared Meterline store is unavailable.");
     this.name = "StoreUnavailable";
+    this.diagnostics = diagnostics;
   }
 }
 
@@ -126,6 +134,7 @@ class UpstashRestStore implements ServerStore {
   }
 
   private async command(command: string[]): Promise<unknown> {
+    const diagnostics = { service: "redis" as const, operation: command[0] };
     let response: Response;
     try {
       response = await fetch(this.url, {
@@ -136,19 +145,20 @@ class UpstashRestStore implements ServerStore {
         },
         body: JSON.stringify(command),
         cache: "no-store",
+        signal: AbortSignal.timeout(8_000),
       });
     } catch {
-      throw new StoreUnavailable();
+      throw new StoreUnavailable(diagnostics);
     }
 
-    if (!response.ok) throw new StoreUnavailable();
+    if (!response.ok) throw new StoreUnavailable({ ...diagnostics, status: response.status });
     let payload: { result?: unknown; error?: unknown };
     try {
       payload = (await response.json()) as { result?: unknown; error?: unknown };
     } catch {
-      throw new StoreUnavailable();
+      throw new StoreUnavailable(diagnostics);
     }
-    if (payload.error !== undefined) throw new StoreUnavailable();
+    if (payload.error !== undefined) throw new StoreUnavailable(diagnostics);
     return payload.result;
   }
 
@@ -262,28 +272,42 @@ class SupabaseReportStore {
   }
 
   private async request(path: string, init: RequestInit = {}) {
+    const diagnostics = {
+      service: "supabase" as const,
+      operation: `${init.method ?? "GET"} ${path.split("?")[0]}`,
+    };
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}${path}`, {
         ...init,
         headers: {
           apikey: this.key,
-          Authorization: `Bearer ${this.key}`,
+          // Opaque sb_secret keys are API keys, not JWTs. Legacy service-role
+          // JWTs still need the Authorization header for older gateways.
+          ...(!this.key.startsWith("sb_") ? { Authorization: `Bearer ${this.key}` } : {}),
           "Content-Type": "application/json",
           ...(init.headers ?? {}),
         },
         cache: "no-store",
       });
     } catch {
-      throw new StoreUnavailable();
+      throw new StoreUnavailable(diagnostics);
     }
-    if (!response.ok) throw new StoreUnavailable();
+    if (!response.ok) {
+      // Keep only the provider's code. Error bodies can include row values,
+      // credentials, or lead data and must never reach logs or the client.
+      const body = await response.json().catch(() => null);
+      const code = typeof body?.code === "string" && /^[A-Za-z0-9_]{1,32}$/.test(body.code)
+        ? body.code
+        : undefined;
+      throw new StoreUnavailable({ ...diagnostics, status: response.status, code });
+    }
     return response;
   }
 
   async putReportSnapshot(snapshot: PublicReportSnapshot, lead: LeadFields, idempotencyKey: string) {
     const validated = publicReportSnapshotSchema.parse(snapshot);
-    const inserted = await this.request("/meterline_reports", {
+    const inserted = await this.request("/meterline_reports?on_conflict=idempotency_key", {
       method: "POST",
       headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
       body: JSON.stringify({
@@ -388,6 +412,8 @@ export function getServerStore(): ServerStore {
 export function getStoreConfigurationStatus(): StoreConfigurationStatus {
   const url = process.env.METERLINE_REDIS_REST_URL?.trim();
   const token = process.env.METERLINE_REDIS_REST_TOKEN?.trim();
+  const supabaseUrl = process.env.METERLINE_SUPABASE_URL?.trim();
+  const supabaseKey = process.env.METERLINE_SUPABASE_SERVICE_ROLE_KEY?.trim();
   const developmentMemory =
     process.env.NODE_ENV !== "production" &&
     process.env.METERLINE_DEV_STORAGE === "memory";
@@ -397,6 +423,8 @@ export function getStoreConfigurationStatus(): StoreConfigurationStatus {
   const missing = [
     !url ? "METERLINE_REDIS_REST_URL" : undefined,
     !token ? "METERLINE_REDIS_REST_TOKEN" : undefined,
+    supabaseKey && !supabaseUrl ? "METERLINE_SUPABASE_URL" : undefined,
+    supabaseUrl && !supabaseKey ? "METERLINE_SUPABASE_SERVICE_ROLE_KEY" : undefined,
   ].filter((name): name is string => Boolean(name));
   return { configured: missing.length === 0, developmentMemory: false, missing };
 }

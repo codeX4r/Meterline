@@ -29,6 +29,110 @@ const workload = {
   committed: false,
 };
 
+function supabaseStore(t, key = "sb_secret_test-server-key") {
+  const values = {
+    NODE_ENV: "production",
+    METERLINE_REDIS_REST_URL: "https://redis.example.test",
+    METERLINE_REDIS_REST_TOKEN: "test-redis-token",
+    METERLINE_SUPABASE_URL: "https://database.example.test",
+    METERLINE_SUPABASE_SERVICE_ROLE_KEY: key,
+  };
+  for (const [name, value] of Object.entries(values)) {
+    const previous = process.env[name];
+    process.env[name] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
+  return getServerStore();
+}
+
+test("Supabase persists and retrieves immutable reports with safe idempotent retries", async (t) => {
+  const store = supabaseStore(t);
+  let persisted;
+  let lead;
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const url = new URL(input);
+    // A report save/read never sends a Redis command or calls an LLM.
+    assert.equal(url.origin, "https://database.example.test");
+    assert.equal(init.headers.apikey, "sb_secret_test-server-key");
+    assert.equal(init.headers.Authorization, undefined);
+    assert.equal(init.cache, "no-store");
+    calls += 1;
+    if (url.pathname === "/rest/v1/meterline_reports" && init.method === "POST") {
+      assert.equal(url.searchParams.get("on_conflict"), "idempotency_key");
+      assert.equal(init.headers.Prefer, "resolution=ignore-duplicates,return=representation");
+      if (persisted) return Response.json([]);
+      persisted = JSON.parse(init.body);
+      return Response.json([persisted], { status: 201 });
+    }
+    if (url.pathname === "/rest/v1/meterline_report_leads") {
+      if (!lead) lead = JSON.parse(init.body);
+      return new Response(null, { status: 201 });
+    }
+    assert.ok(url.searchParams.has("id") || url.searchParams.has("idempotency_key"));
+    return Response.json([persisted]);
+  });
+  const first = await saveReportSnapshot([workload], { company: "Private Co" }, "supabase-retry-key-001", { store });
+  const retry = await saveReportSnapshot([{ ...workload, requests: 2_000_000 }], {}, "supabase-retry-key-001", { store });
+  assert.deepEqual(retry, first);
+  assert.deepEqual(await readReportSnapshot(first.reportId, store), first);
+  assert.equal(calls, 6);
+  assert.equal(persisted.reportId, undefined);
+  assert.equal(persisted.company, undefined);
+  assert.equal(lead.company, "Private Co");
+  assert.equal(JSON.stringify(first).includes("Private Co"), false);
+});
+
+test("Supabase retains Authorization for legacy service-role JWTs", async (t) => {
+  const store = supabaseStore(t, "legacy-service-role-jwt");
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    assert.equal(init.headers.Authorization, "Bearer legacy-service-role-jwt");
+    return Response.json([]);
+  });
+  assert.equal(await readReportSnapshot(createReportId(), store), null);
+});
+
+for (const status of [401, 403, 500]) {
+  test(`Supabase HTTP ${status} fails closed with safe diagnostics`, async (t) => {
+    const store = supabaseStore(t);
+    let calls = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      calls += 1;
+      return Response.json({ code: "42501", message: "private row and credential data" }, { status });
+    });
+    await assert.rejects(saveReportSnapshot([workload], {}, "failure-key-00001", { store }), (error) => {
+      assert.ok(error instanceof StoreUnavailable);
+      assert.deepEqual(error.diagnostics, {
+        service: "supabase", operation: "POST /meterline_reports", status, code: "42501",
+      });
+      assert.equal(JSON.stringify(error).includes("private row"), false);
+      return true;
+    });
+    assert.equal(calls, 1); // No write retries or fallback to another store.
+  });
+}
+
+test("Supabase network failures do not become missing reports", async (t) => {
+  const store = supabaseStore(t);
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("private connection details"); });
+  await assert.rejects(readReportSnapshot(createReportId(), store), (error) => {
+    assert.ok(error instanceof StoreUnavailable);
+    assert.equal(error.diagnostics.service, "supabase");
+    assert.equal(error.message.includes("private connection"), false);
+    return true;
+  });
+});
+
+test("partial Supabase configuration cannot silently select expiring Redis reports", (t) => {
+  supabaseStore(t);
+  delete process.env.METERLINE_SUPABASE_SERVICE_ROLE_KEY;
+  assert.deepEqual(getStoreConfigurationStatus().missing, ["METERLINE_SUPABASE_SERVICE_ROLE_KEY"]);
+  assert.throws(() => getServerStore(), StoreUnavailable);
+});
+
 test("atomic budget reservations never cross the daily ceiling", async () => {
   const store = createMemoryStoreForTests();
   const results = await Promise.all(

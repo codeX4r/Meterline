@@ -47,6 +47,20 @@ covers:
 CI does not need Redis, Supabase, provider credentials, email credentials, or a
 deployment URL. The in-memory adapter is never selected by production code.
 
+The report suite mocks HTTP at the storage boundary to verify Supabase secret-key
+headers, legacy JWT compatibility, insert conflict targeting, immutable retries,
+separate private leads, access failures, network failures, and rejection of
+partial Supabase configuration. It checks that Supabase report operations make
+no Redis or LLM calls. Run it with
+`node --experimental-strip-types --test tests/report-service.test.mjs`.
+
+For an opt-in live check, run `npm run build` followed by
+`node tests/report-storage.integration.mjs`. It starts and stops its own production
+servers, saves one synthetic report without an email, retries its stable key,
+checks retrieval and the Open Graph image after a restart, and verifies the 503
+and report error boundary with invalid credentials confined to a child process.
+It needs the real Supabase and Redis configuration and does not run in CI.
+
 For a manual local browser check without credentials, copy `.env.example` to
 `.env.local` and run `npm.cmd run dev`. The explicit development mock reaches
 the editable review step and labels its sample values. It is not a production
@@ -89,8 +103,12 @@ A single unthrottled local production Chrome trace recorded 385 ms LCP and 0.00 
 
 The existing Playwright suite remains the release check for the manual flow,
 keyboard navigation, reload persistence, responsive layout, and axe coverage.
-The save/share flow intentionally reports a retryable failure when no shared
-store is configured; a successful public URL and image require an external
-Redis, Supabase, and Resend configuration and therefore must be verified in an
-environment with those variables. No browser or deployment result is claimed
-without that run.
+The save/share flow fails closed when shared storage is unavailable. The
+configured deployment uses Redis for shared safety state and Supabase for
+persistent reports. Email configuration is optional for creating a public URL.
+Direct API verification returned 201 for saving, 200 for the report and Open
+Graph image after a production server restart, 404 for an invalid ID, and 503
+for saving with rejected database credentials. Concurrent retries left one
+report and one lead row. The report outage returned 500 rather than 404.
+These were local production-server checks against the configured services;
+browser hydration and a deployed environment were not tested in this run.

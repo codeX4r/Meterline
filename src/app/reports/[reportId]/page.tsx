@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     snapshot = await readReportSnapshot(reportId);
   } catch {
-    return { title: "Report not found | Meterline" };
+    return { title: "Report unavailable | Meterline" };
   }
   if (!snapshot) return { title: "Report not found | Meterline" };
   const image = `/reports/${encodeURIComponent(reportId)}/opengraph-image`;
@@ -32,12 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ReportPage({ params }: Props) {
   const { reportId } = await params;
-  let snapshot;
-  try {
-    snapshot = await readReportSnapshot(reportId);
-  } catch {
-    notFound();
-  }
+  const snapshot = await readReportSnapshot(reportId);
   if (!snapshot) notFound();
   return <PublicReport snapshot={snapshot} />;
 }
