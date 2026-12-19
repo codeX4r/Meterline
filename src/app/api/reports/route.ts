@@ -7,18 +7,19 @@ import {
 import {
   getReportRetentionSeconds,
   getServerStore,
-  getStoreConfigurationStatus,
   StoreUnavailable,
 } from "@/lib/server-store";
 
 export const runtime = "nodejs";
 
 const MAX_BODY_BYTES = 64_000;
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1_000;
+const RATE_LIMIT_MAX_REQUESTS = 5;
 
-function jsonResponse(body: unknown, status: number) {
+function jsonResponse(body: unknown, status: number, headers: Record<string, string> = {}) {
   return Response.json(body, {
     status,
-    headers: { "Cache-Control": "no-store" },
+    headers: { "Cache-Control": "no-store", ...headers },
   });
 }
 
@@ -47,6 +48,20 @@ export async function POST(request: Request) {
 
   try {
     const store = getServerStore();
+    // Hosting must overwrite these proxy headers, as for /api/intake.
+    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+      || request.headers.get("x-real-ip")?.trim()
+      || "unknown";
+    const rate = await store.consumeRateLimit(
+      `reports:${ip}`,
+      RATE_LIMIT_WINDOW_MS,
+      RATE_LIMIT_MAX_REQUESTS,
+    );
+    if (!rate.allowed) {
+      return jsonResponse({
+        error: { code: "RATE_LIMITED", message: "Too many report attempts. Try again later." },
+      }, 429, { "Retry-After": String(rate.retryAfterSeconds ?? RATE_LIMIT_WINDOW_MS / 1_000) });
+    }
     const snapshot = await saveReportSnapshot(
       parsed.workloads,
       parsed.lead,
@@ -78,16 +93,10 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof StoreUnavailable) {
       console.error("Report save storage failure", error.diagnostics);
-      const missing = getStoreConfigurationStatus().missing;
-      const accessDenied = error.diagnostics.status === 401 || error.diagnostics.status === 403;
       return jsonResponse({
         error: {
           code: "STORE_UNAVAILABLE",
-          message: missing.length > 0
-            ? `Reports need these server variables: ${missing.join(", ")}.`
-            : accessDenied
-              ? "Report storage needs server configuration. Please contact the site owner."
-              : "Reports are temporarily unavailable. Try again later.",
+          message: "Reports are temporarily unavailable. Try again later.",
         },
       }, 503);
     }

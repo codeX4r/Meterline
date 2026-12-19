@@ -95,7 +95,7 @@ export const publicReportSnapshotSchema = z
 
 export const leadFieldsSchema = z
   .object({
-    email: z.string().trim().email().max(254).optional(),
+    email: z.string().trim().email().max(254),
     company: z.string().trim().max(200).optional(),
     role: z.string().trim().max(120).optional(),
     spendBand: z
@@ -107,7 +107,7 @@ export const leadFieldsSchema = z
 export const reportSaveRequestSchema = z
   .object({
     workloads: reportWorkloadsSchema,
-    lead: leadFieldsSchema.default({}),
+    lead: leadFieldsSchema,
     idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
   })
   .strict();

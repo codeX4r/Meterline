@@ -251,6 +251,14 @@ function WorkloadFields({
   const taskError = errors?.task;
   const qualityError = errors?.quality;
 
+  function inferredMarker(field: InferredField) {
+    return row.inferredFields.includes(field) ? (
+      <span className="ml-2 inline-block rounded border border-border px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
+        AI inferred
+      </span>
+    ) : null;
+  }
+
   function usageInput(field: (typeof numericFields)[number]) {
     const id = `workload-${row.id}-${field.name}`;
     const error = errors?.[field.name];
@@ -262,6 +270,7 @@ function WorkloadFields({
       <div key={field.name} className="min-w-0 text-sm">
         <label htmlFor={id} className="block font-medium sm:min-h-12">
           {field.label}
+          {inferredMarker(field.name)}
         </label>
         <input
           id={id}
@@ -323,6 +332,7 @@ function WorkloadFields({
         </label>
         <label className="min-w-0 text-sm font-medium text-slate-800">
           Current model
+          {inferredMarker("currentModel")}
           <select
             name="currentModel"
             value={row.currentModel}
@@ -356,6 +366,7 @@ function WorkloadFields({
         </label>
         <label className="min-w-0 text-sm font-medium text-slate-800">
           Task type
+          {inferredMarker("task")}
           <select
             name="task"
             value={row.task}
@@ -384,6 +395,7 @@ function WorkloadFields({
         </label>
         <label className="min-w-0 text-sm font-medium text-slate-800">
           Quality requirement
+          {inferredMarker("quality")}
           <select
             name="quality"
             value={row.quality}
@@ -416,6 +428,7 @@ function WorkloadFields({
         </label>
         <label className="min-w-0 text-sm font-medium text-slate-800 sm:col-span-2">
           Compare with
+          {inferredMarker("comparisonModel")}
           <select
             name="comparisonModel"
             id={`workload-${row.id}-comparisonModel`}
@@ -484,6 +497,7 @@ function WorkloadFields({
               className="size-4 shrink-0 accent-primary"
             />
             Include the assumed 20% committed-capacity discount
+            {inferredMarker("committed")}
           </label>
         </div>
       </details>

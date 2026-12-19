@@ -1,6 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { estimateReport, estimateSavings } from "../src/lib/cost-engine.ts";
+import { models } from "../src/lib/model-registry.ts";
+
+// Official source checked 2026-12-19: https://api-docs.deepseek.com/quick_start/pricing
+// Only Pro and Flash are distinct current models; legacy Flash IDs are aliases.
+test("DeepSeek catalog matches the two published IDs and peak USD prices per million tokens", () => {
+  const entries = Object.entries(models).filter(([, model]) => model.provider === "deepseek");
+  assert.deepEqual(entries.map(([id]) => id).sort(), ["deepseek-flash", "deepseek-v4-pro"]);
+  for (const [id, input, output, cacheRead, size] of [
+    ["deepseek-flash", 0.3, 1.2, 0.006, "small"],
+    ["deepseek-v4-pro", 1.32, 3.96, 0.044, "flagship"],
+  ]) {
+    const model = models[id];
+    assert.equal(model.size, size);
+    assert.equal(model.input, input);
+    assert.equal(model.output, output);
+    assert.equal(model.context, 1_000_000);
+    assert.equal(model.maxOutput, 384_000);
+    assert.equal(model.cache.status, "priced");
+    assert.equal(model.cache.read, cacheRead);
+    assert.equal(model.cache.write, input);
+    assert.equal(model.batch.status, "unknown");
+    assert.equal(model.pricingSource, "https://api-docs.deepseek.com/quick_start/pricing/");
+  }
+});
 
 const workload = {
   currentModel: "gpt-5.4",

@@ -3,7 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { estimateReport, qualityLabels, type Workload } from "@/lib/cost-engine";
 import { catalogChecked, providers } from "@/lib/model-registry";
-import type { LeadFields } from "@/lib/report-schema";
+import { leadFieldsSchema, type LeadFields } from "@/lib/report-schema";
 import { Button } from "@/components/ui/button";
 
 type Report = ReturnType<typeof estimateReport>;
@@ -169,7 +169,7 @@ function PriceLinks({ line }: { line: Line }) {
 }
 
 export default function SavingsReport({ report, workloads }: { report: Report; workloads: Workload[] }) {
-  const [lead, setLead] = useState<LeadFields>({});
+  const [lead, setLead] = useState<LeadFields>({ email: "" });
   const [saveState, setSaveState] = useState<"idle" | "saving" | "success" | "error">("idle");
   const [saveError, setSaveError] = useState("");
   const [publicUrl, setPublicUrl] = useState("");
@@ -177,6 +177,12 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
 
   async function saveAndShare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const validatedLead = leadFieldsSchema.safeParse(lead);
+    if (!validatedLead.success) {
+      setSaveError("Enter a valid email address to save your report.");
+      setSaveState("error");
+      return;
+    }
     setSaveState("saving");
     setSaveError("");
     const workloadKey = JSON.stringify(workloads);
@@ -190,7 +196,7 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
       const response = await fetch("/api/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workloads, lead, idempotencyKey: idempotencyKey.current.key }),
+        body: JSON.stringify({ workloads, lead: validatedLead.data, idempotencyKey: idempotencyKey.current.key }),
       });
       const payload = (await response.json()) as { data?: { url?: string }; error?: { message?: string } };
       if (!response.ok || !payload.data?.url) throw new Error(payload.error?.message ?? "The report could not be saved.");
@@ -319,16 +325,18 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
       <section className="mt-6 rounded-lg border border-primary/25 bg-accent/40 p-4 sm:p-5" aria-labelledby="save-report-title">
         <h4 id="save-report-title" className="text-base font-semibold">Save and share report</h4>
         <p className="mt-1 text-sm text-muted-foreground">
-          The report above is ready. These optional fields are private lead data and never appear on the public URL.
+          The report above is ready. Enter your email to save it. Company, role, and monthly spend are optional. These details never appear on the public URL.
         </p>
         <form onSubmit={saveAndShare} className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-medium">
-            Work email (private)
+            Work email (required, private)
             <input
               type="email"
+              required
+              maxLength={254}
               autoComplete="email"
               value={lead.email ?? ""}
-              onChange={(event) => setLead({ ...lead, email: event.target.value || undefined })}
+              onChange={(event) => setLead({ ...lead, email: event.target.value })}
               className="control mt-1"
             />
           </label>

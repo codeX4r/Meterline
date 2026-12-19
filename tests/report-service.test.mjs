@@ -75,8 +75,8 @@ test("Supabase persists and retrieves immutable reports with safe idempotent ret
     assert.ok(url.searchParams.has("id") || url.searchParams.has("idempotency_key"));
     return Response.json([persisted]);
   });
-  const first = await saveReportSnapshot([workload], { company: "Private Co" }, "supabase-retry-key-001", { store });
-  const retry = await saveReportSnapshot([{ ...workload, requests: 2_000_000 }], {}, "supabase-retry-key-001", { store });
+  const first = await saveReportSnapshot([workload], { email: "private@example.com", company: "Private Co" }, "supabase-retry-key-001", { store });
+  const retry = await saveReportSnapshot([{ ...workload, requests: 2_000_000 }], { email: "private@example.com" }, "supabase-retry-key-001", { store });
   assert.deepEqual(retry, first);
   assert.deepEqual(await readReportSnapshot(first.reportId, store), first);
   assert.equal(calls, 6);
@@ -103,7 +103,7 @@ for (const status of [401, 403, 500]) {
       calls += 1;
       return Response.json({ code: "42501", message: "private row and credential data" }, { status });
     });
-    await assert.rejects(saveReportSnapshot([workload], {}, "failure-key-00001", { store }), (error) => {
+    await assert.rejects(saveReportSnapshot([workload], { email: "private@example.com" }, "failure-key-00001", { store }), (error) => {
       assert.ok(error instanceof StoreUnavailable);
       assert.deepEqual(error.diagnostics, {
         service: "supabase", operation: "POST /meterline_reports", status, code: "42501",
