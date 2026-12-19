@@ -238,12 +238,14 @@ function WorkloadFields({
   errors,
   update,
   remove,
+  showInferredMarkers,
 }: {
   row: Draft;
   number: number;
   errors?: RowErrors;
   update: (patch: Partial<Draft>) => void;
   remove?: () => void;
+  showInferredMarkers: boolean;
 }) {
   const provider = row.currentModel ? models[row.currentModel].provider : "";
   const comparisonError = errors?.comparisonModel;
@@ -252,7 +254,7 @@ function WorkloadFields({
   const qualityError = errors?.quality;
 
   function inferredMarker(field: InferredField) {
-    return row.inferredFields.includes(field) ? (
+    return showInferredMarkers && row.inferredFields.includes(field) ? (
       <span className="ml-2 inline-block rounded border border-border px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
         AI inferred
       </span>
@@ -536,9 +538,7 @@ export default function WorkloadAnalyzer() {
   >("idle");
   const [intakeError, setIntakeError] = useState("");
   const [intakeMockMode, setIntakeMockMode] = useState(false);
-  const [reviewRequired, setReviewRequired] = useState(() =>
-    rows.some((row) => row.inferredFields.length > 0),
-  );
+  const [reviewRequired, setReviewRequired] = useState(false);
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const calculateButton = useRef<HTMLButtonElement>(null);
@@ -745,7 +745,7 @@ export default function WorkloadAnalyzer() {
           )}
         </form>
       </section>
-      {reviewRequired && (
+      {reviewRequired && !reviewConfirmed && (
         <section
           aria-labelledby="review-title"
           className="mb-5 rounded-lg border border-primary/30 bg-accent/60 p-4"
@@ -759,15 +759,14 @@ export default function WorkloadAnalyzer() {
             Review extracted workloads
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            {reviewConfirmed
-              ? "You reviewed these values. Editing any field will require confirmation again."
-              : "Fields inferred from your description are marked below. Correct missing or uncertain values, then confirm before calculating."}
+            Fields inferred from your description are marked below. Correct missing or uncertain values, then confirm before calculating.
           </p>
           {!reviewConfirmed && (
             <Button
               type="button"
               className={`${buttonClass} mt-3`}
               onClick={() => {
+                setReviewRequired(false);
                 setReviewConfirmed(true);
                 setStatus("Values reviewed. You can calculate savings now.");
                 requestAnimationFrame(() => calculateButton.current?.focus());
@@ -806,6 +805,7 @@ export default function WorkloadAnalyzer() {
                   row={row}
                   number={index + 1}
                   errors={errors[row.id]}
+                  showInferredMarkers={reviewConfirmed}
                   update={(patch) => {
                     updateRows(
                       rows.map((entry) =>
@@ -825,7 +825,7 @@ export default function WorkloadAnalyzer() {
                         }
                   }
                 />
-                {row.inferredFields.length > 0 && (
+                {reviewRequired && !reviewConfirmed && row.inferredFields.length > 0 && (
                   <p className="mt-2 px-1 text-xs text-muted-foreground">
                     Inferred from your description: {row.inferredFields
                       .map((field: InferredField) => intakeFieldLabels[field])

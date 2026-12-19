@@ -20,6 +20,8 @@ test("P0 inferred markers follow field metadata through edits, removal, undo and
   await page.getByRole("button", { name: "Extract workloads" }).click();
   const first = page.getByRole("group", { name: "Workload 1", exact: true });
   const second = page.getByRole("group", { name: "Workload 2", exact: true });
+  await expect(first.getByText("AI inferred", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Confirm reviewed values" }).click();
   await expect(first.getByText("AI inferred", { exact: true })).toHaveCount(inferredFieldNames.length);
   // The previous manual row remains mounted briefly during its exit animation.
   await expect(first).toHaveCount(1);
@@ -30,7 +32,7 @@ test("P0 inferred markers follow field metadata through edits, removal, undo and
     const numericLabel = first.locator(`label[for$="-${field}"]`);
     await expect(((await numericLabel.count()) ? numericLabel : label).getByText("AI inferred", { exact: true })).toBeVisible();
   }
-  await expect(second.getByText("AI inferred", { exact: true })).toHaveCount(1);
+  await expect(second.getByText("AI inferred", { exact: true })).toHaveCount(0);
   await expect(second.locator('label:has([name="currentModel"])')).not.toContainText("AI inferred");
   await first.locator('[name="requests"]').fill("1500");
   await page.getByRole("button", { name: "Add workload" }).click();
@@ -44,10 +46,10 @@ test("P0 inferred markers follow field metadata through edits, removal, undo and
   await expect(first).toHaveCount(1);
   await expect(first.locator('[name="requests"]')).toHaveValue("1500");
   await page.reload();
-  await expect(first.getByText("AI inferred", { exact: true })).toHaveCount(inferredFieldNames.length);
-  await expect(second.getByText("AI inferred", { exact: true })).toHaveCount(1);
+  await expect(first.getByText("AI inferred", { exact: true })).toHaveCount(0);
+  await expect(second.getByText("AI inferred", { exact: true })).toHaveCount(0);
   await expect(manual.getByText("AI inferred", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Confirm reviewed values" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm reviewed values" })).toHaveCount(0);
 });
 
 test("P0 saving requires valid email and leaves other lead fields optional", async ({ page }) => {
