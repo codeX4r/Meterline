@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { estimateReport, qualityLabels, type Workload } from "@/lib/cost-engine";
+import { estimateReport, qualityTierLabels, type Workload } from "@/lib/cost-engine";
 import { catalogChecked, providers } from "@/lib/model-registry";
 import { leadFieldsSchema, type LeadFields } from "@/lib/report-schema";
 import { Button } from "@/components/ui/button";
@@ -288,16 +288,17 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
               <h5 className="mt-4 font-semibold">
                 Evidence-backed options at standard rates
               </h5>
-              <ul className="mt-2 space-y-2 text-sm">
-                {line.candidates.map(({ id, model, evidence, monthly }) => (
+              <ol className="mt-2 list-decimal space-y-3 pl-5 text-sm">
+                {line.candidates.map(({ id, model, evidence, monthly }, rank) => (
                   <li key={id} className="min-w-0">
                     <strong>
                       {providers[model.provider]} · {model.label}
-                    </strong>{" "}
-                    · {dollars.format(monthly)}/mo ·{" "}
-                    {qualityLabels[evidence.quality]}
+                    </strong>
+                    {rank === 0 && <span className="ml-2 text-xs font-semibold text-primary">Recommended</span>}
+                    <p>{dollars.format(monthly)}/month · {dollars.format(line.currentMonthly - monthly)} savings/month · Quality tier: {qualityTierLabels[evidence.quality]}</p>
+                    <p className="text-muted-foreground">Trade-off: {evidence.tradeoff}</p>
                     <p className="text-muted-foreground">
-                      {evidence.summary}{" "}
+                      Evidence: {evidence.summary}{" "}
                       <a
                         className="text-primary underline underline-offset-2"
                         href={evidence.source}
@@ -305,9 +306,10 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
                         Task evidence for {model.label}
                       </a>
                     </p>
+                    <a className="text-primary underline underline-offset-2" href={model.pricingSource}>Official pricing</a>
                   </li>
                 ))}
-              </ul>
+              </ol>
             </>
           ) : (
             <p className="mt-4 text-sm text-slate-600">

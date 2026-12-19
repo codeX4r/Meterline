@@ -50,11 +50,22 @@ const publicModelSchema = z
   })
   .strict();
 
+const publicCandidateSchema = z.object({
+  model: publicModelSchema,
+  monthly: z.number().finite(),
+  monthlySavings: z.number().finite(),
+  quality: z.enum(["frontier", "balanced", "economy"]),
+  tradeoff: z.string().min(1).max(500),
+  evidenceSummary: z.string().min(1).max(500),
+  evidenceSource: z.string().url(),
+}).strict();
+
 const publicLineSchema = z
   .object({
     currentModel: publicModelSchema,
     comparisonModel: publicModelSchema,
     routingModel: publicModelSchema.optional(),
+    candidates: z.array(publicCandidateSchema).max(3).optional(),
     currentMonthly: z.number().finite(),
     optimizedMonthly: z.number().finite(),
     monthlySavings: z.number().finite(),

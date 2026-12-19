@@ -15,6 +15,12 @@ export const qualityLabels = {
   economy: "Cheapest that works",
 } satisfies Record<Quality, string>;
 
+export const qualityTierLabels = {
+  frontier: "Frontier",
+  balanced: "Balanced",
+  economy: "Economy",
+} satisfies Record<Quality, string>;
+
 export const maxRequests = 1_000_000_000;
 export const committedDiscount = 0.2;
 const qualityRank: Record<Quality, number> = { economy: 0, balanced: 1, frontier: 2 };
@@ -161,7 +167,7 @@ export function estimateSavings(workload: Workload) {
     currentModel,
     comparisonModel,
     routingModel: route?.model,
-    candidates: candidates.slice(0, 3),
+    candidates: candidates.filter((candidate) => candidate.id !== workload.currentModel && candidate.monthly < currentMonthly).slice(0, 3),
     notices,
   };
 }

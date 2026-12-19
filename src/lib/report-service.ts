@@ -60,6 +60,15 @@ function publicReport(report: ReturnType<typeof estimateReport>): PublicReport {
       ...(line.routingModel
         ? { routingModel: publicModel({ id: modelId(line.routingModel), ...line.routingModel }) }
         : {}),
+      candidates: line.candidates.map(({ id, model, monthly, evidence }) => ({
+        model: publicModel({ id, ...model }),
+        monthly,
+        monthlySavings: line.currentMonthly - monthly,
+        quality: evidence.quality,
+        tradeoff: evidence.tradeoff,
+        evidenceSummary: evidence.summary,
+        evidenceSource: evidence.source,
+      })),
       currentMonthly: line.currentMonthly,
       optimizedMonthly: line.optimizedMonthly,
       monthlySavings: line.monthlySavings,

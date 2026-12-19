@@ -106,6 +106,24 @@ test("no eligible savings means zero and no automatic recommendation", () => {
   assert.ok(report.notices.some((notice) => notice.startsWith("No automatic switch")));
 });
 
+for (const [name, changes, expected] of [
+  ["three", { currentModel: "gpt-6.3-astra", task: "code", quality: "economy" }, ["gpt-5.4-mini", "gpt-6.2-sol", "gpt-5.4"]],
+  ["two", { task: "extraction", quality: "economy" }, ["claude-haiku-5-5", "gpt-6-luna"]],
+  ["one", { task: "agentic", quality: "economy" }, ["gpt-5.4-mini"]],
+  ["zero", { task: "chat", quality: "economy" }, []],
+]) {
+  test(`keeps ${name} ranked, cheaper, evidence-backed alternatives`, () => {
+    const result = estimateSavings({ ...workload, comparisonModel: "auto", prefixPercent: 0, cacheHitPercent: 0, batchPercent: 0, ...changes });
+    assert.deepEqual(result.candidates.map(({ id }) => id), expected);
+    assert.equal(result.candidates[0]?.model, result.comparisonModel === result.currentModel ? undefined : result.comparisonModel);
+    for (const candidate of result.candidates) {
+      assert.ok(candidate.monthly < result.currentMonthly);
+      assert.ok(candidate.evidence.tradeoff);
+      assert.ok(candidate.evidence.source.startsWith("https://"));
+    }
+  });
+}
+
 test("totals add workloads before annualizing and rounding for display", () => {
   const report = estimateReport([workload, deepseek]);
   assert.equal(report.lines.length, 2);

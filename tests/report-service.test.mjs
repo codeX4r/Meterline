@@ -82,6 +82,10 @@ test("Supabase persists and retrieves immutable reports with safe idempotent ret
   assert.equal(calls, 6);
   assert.equal(persisted.reportId, undefined);
   assert.equal(persisted.company, undefined);
+  assert.deepEqual(persisted.report.lines[0].candidates.map(({ model }) => model.id), ["gpt-5.4-mini", "gpt-6.2-sol"]);
+  assert.equal(persisted.report.lines[0].candidates[0].quality, "balanced");
+  assert.ok(persisted.report.lines[0].candidates[0].tradeoff);
+  assert.ok(persisted.report.lines[0].candidates[0].evidenceSource.startsWith("https://"));
   assert.equal(lead.company, "Private Co");
   assert.equal(JSON.stringify(first).includes("Private Co"), false);
 });
@@ -268,6 +272,36 @@ test("snapshots are validated, immutable, idempotent, and pricing-versioned", as
   assert.equal(JSON.stringify(retry).includes("private@example.com"), false);
   assert.equal(JSON.stringify(retry).includes("Private Co"), false);
   assert.deepEqual(await readReportSnapshot(first.reportId, store), first);
+});
+
+test("ranked options and trade-offs survive public persistence without lead fields", async () => {
+  const store = createMemoryStoreForTests();
+  const extraction = { ...workload, requests: 22_000, inputTokens: 4_000, outputTokens: 1_000, task: "extraction", quality: "economy", comparisonModel: "auto", prefixPercent: 0, cacheHitPercent: 0, batchPercent: 0 };
+  const snapshot = await saveReportSnapshot([extraction], { email: "private@example.com" }, "options-save-key-001", { store });
+  const [line] = (await readReportSnapshot(snapshot.reportId, store)).report.lines;
+  assert.equal(line.comparisonModel.id, "claude-haiku-5-5");
+  assert.deepEqual(line.candidates.map(({ model }) => model.id), ["claude-haiku-5-5", "gpt-6-luna"]);
+  assert.equal(line.currentMonthly, 550);
+  for (const candidate of line.candidates) {
+    assert.equal(candidate.monthly, 19.8);
+    assert.equal(candidate.monthlySavings, 530.2);
+    assert.equal(candidate.quality, "economy");
+    assert.ok(candidate.tradeoff.length > 0);
+    assert.ok(candidate.evidenceSummary.length > 0);
+    assert.ok(candidate.evidenceSource.startsWith("https://"));
+    assert.ok(candidate.model.pricingSource.startsWith("https://"));
+  }
+  assert.equal(JSON.stringify(line).includes("private@example.com"), false);
+});
+
+test("older public reports without ranked options still load", async () => {
+  const store = createMemoryStoreForTests();
+  const snapshot = await saveReportSnapshot([workload], { email: "private@example.com" }, "legacy-save-key-001", { store });
+  const legacy = structuredClone(snapshot);
+  delete legacy.report.lines[0].candidates;
+  const oldStore = { ...store, async getReportSnapshot() { return legacy; } };
+  const loaded = await readReportSnapshot(snapshot.reportId, oldStore);
+  assert.equal(loaded.report.lines[0].candidates, undefined);
 });
 
 test("public reads return not found for invalid or unknown IDs", async () => {

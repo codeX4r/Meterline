@@ -183,29 +183,29 @@ export const models = {
 export type ModelId = keyof typeof models;
 export const modelIds = Object.keys(models) as ModelId[];
 
-type Evidence = { quality: Quality; summary: string; source: string };
+type Evidence = { quality: Quality; summary: string; tradeoff: string; source: string };
 const openaiBenchmarks = "https://openai.com/index/introducing-gpt-5-4-mini-and-nano/";
 const openaiSelection = "https://developers.openai.com/api/docs/guides/model-selection";
 
 export const qualityEvidence: Partial<Record<ModelId, Partial<Record<Task, Evidence>>>> = {
   "gpt-5.4": {
-    code: { quality: "balanced", summary: "57.7% SWE-Bench Pro Public at xhigh in the GPT-5.4 comparison. An older baseline for repository edits.", source: openaiBenchmarks },
-    agentic: { quality: "balanced", summary: "54.6% Toolathlon at xhigh. Validate against your own tools and sequences.", source: openaiBenchmarks },
+    code: { quality: "balanced", summary: "57.7% SWE-Bench Pro Public at xhigh in the GPT-5.4 comparison. An older baseline for repository edits.", tradeoff: "This evidence measures SWE-Bench Pro Public at xhigh; check performance on your own repository.", source: openaiBenchmarks },
+    agentic: { quality: "balanced", summary: "54.6% Toolathlon at xhigh. Validate against your own tools and sequences.", tradeoff: "This evidence measures Toolathlon at xhigh; validate your own tool sequences.", source: openaiBenchmarks },
   },
   "gpt-5.4-mini": {
-    code: { quality: "balanced", summary: "54.4% SWE-Bench Pro Public at xhigh. A candidate for scoped repository edits.", source: openaiBenchmarks },
-    agentic: { quality: "economy", summary: "42.9% Toolathlon at xhigh. Consider it for bounded substeps.", source: openaiBenchmarks },
+    code: { quality: "balanced", summary: "54.4% SWE-Bench Pro Public at xhigh. A candidate for scoped repository edits.", tradeoff: "54.4% on SWE-Bench Pro Public at xhigh versus GPT-5.4's 57.7% in the cited comparison.", source: openaiBenchmarks },
+    agentic: { quality: "economy", summary: "42.9% Toolathlon at xhigh. Consider it for bounded substeps.", tradeoff: "42.9% on Toolathlon at xhigh versus GPT-5.4's 54.6% in the cited comparison.", source: openaiBenchmarks },
   },
   "gpt-6.3-astra": {
-    code: { quality: "frontier", summary: "OpenAI positions Astra for cross-service debugging and harder coding tasks.", source: openaiSelection },
+    code: { quality: "frontier", summary: "OpenAI positions Astra for cross-service debugging and harder coding tasks.", tradeoff: "The cited source is task guidance; validate cost and fit on your own coding workload.", source: openaiSelection },
   },
   "gpt-6.2-sol": {
-    code: { quality: "balanced", summary: "OpenAI’s model guide positions Sol for writing and testing code in everyday workflows.", source: openaiSelection },
+    code: { quality: "balanced", summary: "OpenAI’s model guide positions Sol for writing and testing code in everyday workflows.", tradeoff: "The cited source is task guidance for everyday coding; validate fit on your own repository.", source: openaiSelection },
   },
   "gpt-6-luna": {
-    extraction: { quality: "economy", summary: "OpenAI lists routine field extraction among Luna’s focused tasks.", source: openaiSelection },
+    extraction: { quality: "economy", summary: "OpenAI lists routine field extraction among Luna’s focused tasks.", tradeoff: "The cited guidance covers routine field extraction; validate your own extraction formats.", source: openaiSelection },
   },
   "claude-haiku-5-5": {
-    extraction: { quality: "economy", summary: "Anthropic positions Haiku for high-volume classification and extraction.", source: models["claude-haiku-5-5"].modelSource },
+    extraction: { quality: "economy", summary: "Anthropic positions Haiku for high-volume classification and extraction.", tradeoff: "The cited guidance covers classification and extraction; validate your own extraction formats.", source: models["claude-haiku-5-5"].modelSource },
   },
 };
