@@ -1,11 +1,5 @@
 # Build log
 
-## Day 5 – 2026-12-19
-
-**Hours worked:** 1 **Shipped today:** Verified the existing SES/Resend integration, added explicit Resend provider selection, runtime email/report validation, an eight-second Resend timeout, redacted configuration status, mocked email tests, and documentation updates. **Learned:** Cross-provider fallback can duplicate delivery after an accepted-but-failed transport response; provider choice must remain explicit. **Stuck on:** No real provider health check was performed because credentials and external sending were not authorized. **Tomorrow:** Verify the configured Resend sender and API health in the deployment environment without sending to a real recipient.
-
-This log is reconciled with the repository's Git history in IST. It records only work attributable to each calendar date. Hours are honest estimates because the repository does not contain a time tracker. Uncommitted changes are not listed as shipped work.
-
 ## Day 1 – 2026-12-15
 
 **Hours worked:** 0 **Shipped today:** No repository commits. I saw the assignment email very late at night and took the day off. **Learned:** No project work was performed on this date. **Stuck on:** No technical blocker; the assignment had not yet been started. **Tomorrow:** Start the repository, understand the brief, and establish the Next.js project baseline.
@@ -21,3 +15,13 @@ This log is reconciled with the repository's Git history in IST. It records only
 ## Day 4 – 2026-12-18
 
 **Hours worked:** 2 **Shipped today:** Three commits were made. `72f786d` integrated AWS SES for transactional report delivery, added a PDF report attachment, retained Resend as a fallback, and updated the report route and email configuration. `8769f70` refactored the public report component and added report-page styling improvements. `f627cf6` reconciled this build log with the day's work. I also worked on applying the Supabase migration to the cloud; the migration file itself was committed on 17 Dec in `a7a500b`. **Learned:** Report delivery now depends on server-side provider configuration, AWS SES region and sender settings, and a fallback path when SES cannot send. The report UI benefits from keeping its presentation structure separate from delivery concerns, and the Supabase migration needs to be applied and checked in the cloud environment separately from committing the migration file. **Stuck on:** supabase keys issue causedd errors to store and load reports **Tomorrow:** Verify the SES and Resend delivery paths with configured credentials, test the generated PDF attachment and public report across the completed flow, and address any issues found in those checks.
+
+## Day 5 – 2026-12-19
+
+**Hours worked:** 2
+**Shipped today:** Four commits were made. `dbe8c53` improved Supabase report-storage integration and error handling, added diagnostics, a permissions migration, and storage tests. `33e03e6` added explicit Resend provider integration and email validation with comprehensive tests and documentation updates. `151dba3` improved the report Open Graph image layout and SpendBar visualization. `cfae20a` enhanced report email content and PDF generation with detailed savings information and added email-service tests.
+**Learned:** Report delivery, PDF generation, public previews, and persistence each need their own validation path; explicit provider selection and redacted diagnostics make email failures easier to investigate.
+**Stuck on:** The combined Supabase and Redis usage configuration is still unresolved. The application needs a clear, working configuration for which data is persisted in Supabase and which data is cached or served through Redis, including compatible environment keys and error handling.
+**Tomorrow:** Resolve and document the Supabase-plus-Redis configuration, verify report save/load behavior and cache behavior together, then run the end-to-end report, PDF, Open Graph image, and email tests with the configured providers.
+
+
