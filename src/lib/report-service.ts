@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { estimateReport, type Workload } from "./cost-engine.ts";
 import { catalogChecked, modelIds, models, type ModelId } from "./model-registry.ts";
+import { reportOutcome } from "./report-outcome.ts";
 import {
   leadFieldsSchema,
   publicReportSnapshotSchema,
@@ -125,7 +126,7 @@ export async function saveReportSnapshot(
   const store = dependencies.store ?? getServerStore();
   return store.putReportSnapshot(
     snapshot,
-    validatedLead,
+    { ...validatedLead, priceDropAlert: validatedLead.priceDropAlert === true && reportOutcome(snapshot.report.monthlySavings) === "price-drop" },
     idempotencyKey,
     dependencies.retentionSeconds ?? getReportRetentionSeconds(),
   );

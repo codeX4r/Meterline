@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { estimateReport, qualityTierLabels, type Workload } from "@/lib/cost-engine";
 import { catalogChecked, providers } from "@/lib/model-registry";
 import { leadFieldsSchema, type LeadFields } from "@/lib/report-schema";
+import { reportOutcome } from "@/lib/report-outcome";
 import { Button } from "@/components/ui/button";
 
 type Report = ReturnType<typeof estimateReport>;
@@ -173,7 +174,8 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
   const [saveState, setSaveState] = useState<"idle" | "saving" | "success" | "error">("idle");
   const [saveError, setSaveError] = useState("");
   const [publicUrl, setPublicUrl] = useState("");
-  const idempotencyKey = useRef({ workloads: "", key: "" });
+  const idempotencyKey = useRef({ payload: "", key: "" });
+  const outcome = reportOutcome(report.monthlySavings);
 
   async function saveAndShare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -185,10 +187,10 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
     }
     setSaveState("saving");
     setSaveError("");
-    const workloadKey = JSON.stringify(workloads);
-    if (idempotencyKey.current.workloads !== workloadKey) {
+    const payloadKey = JSON.stringify({ workloads, lead: validatedLead.data });
+    if (idempotencyKey.current.payload !== payloadKey) {
       idempotencyKey.current = {
-        workloads: workloadKey,
+        payload: payloadKey,
         key: globalThis.crypto.randomUUID().replaceAll("-", ""),
       };
     }
@@ -239,6 +241,13 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
         usage. Forecasts hold token volumes constant across models.
       </p>
       <FiguresTable figures={report} label="Total spend and savings" />
+      {outcome === "meterline" && (
+        <aside className="mt-4 rounded-lg border border-primary/30 bg-accent/50 p-4 text-sm sm:p-5">
+          <h4 className="font-semibold">Capture more with Meterline</h4>
+          <p className="mt-1 text-muted-foreground">Explore committed capacity for this stack. When selected, the scenario models a flat 20% discount on remaining spend; actual terms may differ.</p>
+          <a className="mt-3 inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-2" href="#save-report-title">Save this estimate</a>
+        </aside>
+      )}
       <h4 className="mt-5 font-semibold">
         Total monthly contributions in application order
       </h4>
@@ -252,9 +261,9 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
           commitment discount applies last to the remaining scenario spend.
         </p>
       </details>
-      {report.monthlySavings < 50 && (
+      {outcome === "price-drop" && (
         <p className="mt-3 text-sm text-slate-600">
-          Estimated savings are under $50 per month for these inputs.
+          Estimated savings are under $50 per month for these inputs. We won’t claim savings that aren’t here. You can request price-drop updates for this stack below.
         </p>
       )}
       {report.lines.map((line, index) => (
@@ -342,6 +351,12 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
               className="control mt-1"
             />
           </label>
+          {outcome === "price-drop" && (
+            <label className="flex items-start gap-3 text-sm font-medium sm:col-span-2">
+              <input type="checkbox" className="mt-1 size-4 accent-primary" checked={lead.priceDropAlert === true} onChange={(event) => { setLead({ ...lead, priceDropAlert: event.target.checked }); setSaveState("idle"); }} />
+              <span>Tell me when prices drop for my stack <span className="block font-normal text-muted-foreground">We’ll save this request with your email and workload details. Price monitoring is not active yet.</span></span>
+            </label>
+          )}
           <label className="text-sm font-medium">
             Company (private)
             <input
@@ -379,7 +394,7 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
           </label>
           <div className="flex min-w-0 flex-wrap items-center gap-3 sm:col-span-2">
             <Button type="submit" className="min-h-11" disabled={saveState === "saving"}>
-              {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved" : "Save and share report"}
+              {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved" : outcome === "price-drop" && lead.priceDropAlert ? "Save report and sign up" : "Save and share report"}
             </Button>
             {saveState === "error" && (
               <span role="alert" className="min-w-0 flex-1 text-sm text-rose-800">{saveError}</span>
@@ -390,7 +405,7 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
               </a>
             )}
           </div>
-          {saveState === "success" && <p role="status" aria-live="polite" className="text-sm text-emerald-800 sm:col-span-2">Report saved. The link contains modeled results only.</p>}
+          {saveState === "success" && <p role="status" aria-live="polite" className="text-sm text-emerald-800 sm:col-span-2">{outcome === "price-drop" && lead.priceDropAlert ? "Price-drop request and report saved. " : "Report saved. "}The link contains modeled results only.</p>}
         </form>
       </section>
     </section>

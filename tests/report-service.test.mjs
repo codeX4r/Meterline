@@ -87,7 +87,42 @@ test("Supabase persists and retrieves immutable reports with safe idempotent ret
   assert.ok(persisted.report.lines[0].candidates[0].tradeoff);
   assert.ok(persisted.report.lines[0].candidates[0].evidenceSource.startsWith("https://"));
   assert.equal(lead.company, "Private Co");
+  assert.equal(lead.price_drop_alert, false);
   assert.equal(JSON.stringify(first).includes("Private Co"), false);
+});
+
+test("low-savings notification intent persists privately in Supabase", async (t) => {
+  const store = supabaseStore(t);
+  let savedReport;
+  let savedLead;
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const path = new URL(input).pathname;
+    if (path === "/rest/v1/meterline_reports") {
+      savedReport = JSON.parse(init.body);
+      return Response.json([savedReport], { status: 201 });
+    }
+    savedLead = JSON.parse(init.body);
+    return new Response(null, { status: 201 });
+  });
+  const low = { ...workload, requests: 1 };
+  const snapshot = await saveReportSnapshot([low], { email: "private@example.com", priceDropAlert: true }, "low-alert-key-001", { store });
+  assert.ok(snapshot.report.monthlySavings < 50);
+  assert.equal(savedLead.price_drop_alert, true);
+  assert.equal(savedLead.email, "private@example.com");
+  assert.deepEqual(savedReport.workloads, snapshot.workloads);
+  assert.equal(JSON.stringify(snapshot).includes("private@example.com"), false);
+  assert.equal(JSON.stringify(snapshot).includes("priceDropAlert"), false);
+  assert.equal(JSON.stringify(snapshot).includes("price_drop_alert"), false);
+});
+
+test("normal-savings reports cannot register a price-drop alert", async () => {
+  const store = createMemoryStoreForTests();
+  let storedLead;
+  const put = store.putReportSnapshot.bind(store);
+  store.putReportSnapshot = (...args) => { storedLead = args[1]; return put(...args); };
+  const snapshot = await saveReportSnapshot([workload], { email: "private@example.com", priceDropAlert: true }, "normal-alert-key-001", { store });
+  assert.ok(snapshot.report.monthlySavings >= 50);
+  assert.equal(storedLead.priceDropAlert, false);
 });
 
 test("Supabase retains Authorization for legacy service-role JWTs", async (t) => {

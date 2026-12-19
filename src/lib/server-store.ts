@@ -336,6 +336,7 @@ class SupabaseReportStore {
         company: lead.company ?? null,
         role: lead.role ?? null,
         spend_band: lead.spendBand ?? null,
+        price_drop_alert: lead.priceDropAlert === true,
         email_status: lead.email ? "pending" : "not_requested",
       }),
     });

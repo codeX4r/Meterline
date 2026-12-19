@@ -112,6 +112,7 @@ export const leadFieldsSchema = z
     spendBand: z
       .enum(["under-1k", "1k-10k", "10k-50k", "50k-plus", "prefer-not-to-say"])
       .optional(),
+    priceDropAlert: z.boolean().optional(),
   })
   .strict();
 
