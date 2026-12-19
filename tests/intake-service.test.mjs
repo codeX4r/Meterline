@@ -93,7 +93,31 @@ test("formats Gemini OpenAI-compatible requests without deprecated temperature",
   assert.equal(requestBody.model, "gemini-3.5-flash-lite");
   assert.equal("temperature" in requestBody, false);
   assert.equal(requestBody.response_format.type, "json_schema");
+  const workloads = requestBody.response_format.json_schema.schema.properties.workloads;
+  assert.equal("maxItems" in workloads, false);
+  assert.equal("minimum" in workloads.items.properties.requests, false);
+  assert.equal("maximum" in workloads.items.properties.prefixPercent, false);
 });
+
+for (const baseUrl of [
+  "https://generativelanguage.googleapis.com/v1beta/openai",
+  "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+  " https://generativelanguage.googleapis.com/v1beta/openai/chat/completions/ ",
+]) {
+  test(`normalizes intake endpoint ${baseUrl.trim()}`, async () => {
+    setup();
+    let requestUrl;
+    await intake("30k chats", {
+      config: { ...config, baseUrl },
+      ip: "endpoint-test",
+      fetchImpl: async (url) => {
+        requestUrl = url;
+        return providerResponse(output());
+      },
+    });
+    assert.equal(requestUrl, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+  });
+}
 
 test("rejects malformed provider JSON", async () => {
   setup();
