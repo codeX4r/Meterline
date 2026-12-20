@@ -1,20 +1,26 @@
 # MeterLine Optimizer architecture
 
-## Implemented on Days 1 and 2
+## Implemented system
 
 ```mermaid
 flowchart LR
     Home["Prerendered Next.js homepage"] --> CTA["Analyze my LLM costs"]
     CTA --> Form["Client workload editor"]
+    CSV["Supported usage CSV"] --> Form
+    Text["Plain-English description"] --> Intake["POST /api/intake: limit, budget, LLM, schema"] --> Form
     Draft["Versioned localStorage draft"] <-->|Load and save| Form
     Form --> Validation["Required values and per-model token limits"]
     Validation --> Engine["Deterministic TypeScript cost engine"]
     Catalog["Sourced rates and capabilities"] --> Engine
     Evidence["Task-specific quality evidence"] --> Engine
     Engine --> Results["Per-line and total savings report"]
+    Results -->|Optional save| Save["POST /api/reports: validate and recalculate"]
+    Save --> Store["Supabase reports and private leads, or expiring Redis records"]
+    Save --> Email["Configured transactional email"]
+    Store --> Public["Public allowlisted report"]
 ```
 
-The homepage CTA jumps to the analyzer. The editor and report form one interactive subtree under a Suspense boundary, while the surrounding page is prerendered. After the client is available, the editor validates and loads a local draft. Add, edit and remove save the current rows immediately. Calculation validates all rows together, focuses the first error if needed, and replaces the in-memory report on success. Workload values stay on their browser origin. The estimator makes no provider API calls.
+The homepage CTA jumps to the analyzer. The editor and report form one interactive subtree under a Suspense boundary, while the surrounding page is prerendered. After the client is available, the editor validates and loads a local draft. Manual entry, structured intake, and supported CSV imports feed the same review editor. Comparison mode can keep the current model, select a model manually, or request the ranked automatic option. Calculation validates all rows together, focuses the first error if needed, and replaces the in-memory report on success. The local estimator makes no provider API calls; optional AI intake and report save use explicit server routes.
 
 The redesign keeps navigation, the editor, and the results on the homepage. A small client component handles the mobile navigation disclosure. The sample chart is rendered from a fixed workload using the same engine as the editor. The Nova theme and CSS motion are documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
 
@@ -33,9 +39,12 @@ The same average input and billable output tokens apply to each traffic class. S
 
 ### Stack rationale
 
-Next.js keeps the prerendered homepage and future intake and share routes in one deployment. TypeScript gives the form, registry and engine a shared contract. Zod checks the versioned browser draft and is available for later AI-output validation. Native selects and inputs match the existing Tailwind and shadcn theme and expose keyboard controls without an added widget layer. The Node test runner exercises the same engine imported by the client.
+Next.js keeps the prerendered homepage and implemented intake and share routes in one deployment. TypeScript gives the form, registry and engine a shared contract. Zod validates local drafts, structured AI output, and report requests. The interface uses the existing Tailwind, shadcn, and Base UI components with keyboard controls. The Node tests exercise the same cost engine imported by the client.
 
 ### Milestone acceptance checks
+
+These are the original build criteria, not a current pass report. The latest
+offline Node run has three intake-service failures; see [TESTS.md](TESTS.md).
 
 | Day | Acceptance check |
 | --- | --- |

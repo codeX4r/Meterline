@@ -1,6 +1,12 @@
 # Unit economics
 
-This worksheet models a fictional MeterLine launch. Contract values, margins, hours, and conversions are assumptions in USD. No sales or channel results have been measured. The current MeterLine product estimates costs locally. The scenario assumes later lead capture and commercial follow-up.
+All revenue, conversion, and acquisition figures below are planning
+assumptions; no paying accounts or observed acquisition costs are established
+in the repository. Product costs include shared Redis safety state, optional
+Supabase persistence, and report email. AI intake is bounded by a configured
+daily budget; live provider bills and delivery costs still need measurement.
+
+This worksheet models a fictional MeterLine launch. Contract values, margins, hours, and conversions are assumptions in USD. No sales or channel results have been measured. The current product estimates costs locally and can save a public report with private lead fields. The scenario assumes later sales follow-up, which is not instrumented as a booking flow in the app.
 
 ## What a customer is worth
 

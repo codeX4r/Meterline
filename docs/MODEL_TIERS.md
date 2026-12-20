@@ -1,5 +1,11 @@
 # Model tiers
 
+These are catalog placements used to filter automatic comparison options, not
+measured performance on a customer's workload. A manual comparison can still
+show an option with a quality warning. The report displays evidence links and
+trade-offs; a production switch requires representative evaluation of output
+quality, latency, and failures for that task.
+
 Catalog roles in [PRICING_SOURCES.md](PRICING_SOURCES.md) describe each provider’s product lineup. MeterLine?s cost engine uses the task-specific placements below for automatic comparisons and routing. Eligible options and missing-evidence messages appear in the redesigned report. The labels are judgments based on the cited evaluations or product guidance, with limits spelled out below. The three quality requirements accept frontier only, frontier or balanced, and any evidence-backed tier, respectively.
 
 | Task | Eligible placements | Evidence and limits |
@@ -11,4 +17,4 @@ Catalog roles in [PRICING_SOURCES.md](PRICING_SOURCES.md) describe each provider
 | Chat | Unclassified | Need representative multi-turn transcripts, escalation and tone criteria. |
 | Summarization | Unclassified | Need representative source documents and measures for coverage, factuality and material omissions. |
 
-Within a task and user threshold, the engine ranks matching options by standard monthly cost after checking token limits. It keeps the current model when evidence or price advantage is missing. Manual comparisons display an evidence warning where appropriate. Catalog models without a placement can still be priced. Add a source, task, evaluation conditions, and placement rationale before adding automatic eligibility in the [registry](src/lib/model-registry.ts).
+Within a task and user threshold, the engine ranks matching options by standard monthly cost after checking token limits. It keeps the current model when evidence or price advantage is missing. Manual comparisons display an evidence warning where appropriate. Catalog models without a placement can still be priced. Add a source, task, evaluation conditions, and placement rationale before adding automatic eligibility in the [registry](../src/lib/model-registry.ts).

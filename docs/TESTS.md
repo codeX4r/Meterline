@@ -12,6 +12,38 @@ npm run build
 
 The Node test runner strips TypeScript types and uses the same deterministic cost engine as the homepage.
 
+## Current local result
+
+The latest `npm test` run discovered 84 tests: 81 passed and 3 failed, all in
+`tests/intake-service.test.mjs`: “formats Gemini OpenAI-compatible requests
+without deprecated temperature,” “rejects invalid percentages and invalid
+token values,” and “rejects unsupported model IDs.” This is a local result,
+not a claim that CI or the deployed app passes.
+
+## Automated test inventory
+
+Run the `.test.mjs` files below with `npm test`. The separately named
+`tests/report-storage.integration.mjs` is an opt-in live check against the
+configured database. After setting the required test environment, run
+`npm run build` and then `node tests/report-storage.integration.mjs`; it is
+not part of the offline Node suite.
+
+| File | Main coverage |
+| --- | --- |
+| `tests/cost-engine.test.mjs` | Model prices, lever ordering, double-counting, routing, comparison modes, and quality options |
+| `tests/intake-service.test.mjs` | Structured LLM output, inferred fields, invalid input, timeouts, and budget behavior |
+| `tests/email-service.test.mjs` | Resend configuration, payload validation, timeout, and idempotency |
+| `tests/report-service.test.mjs` | Public snapshot validation, sharing, privacy, and older report compatibility |
+| `tests/report-storage.integration.mjs` | Opt-in live report save/read check against configured storage; separate command above |
+| `tests/reports-route.test.mjs` | Report API lead validation, rate limit, save, and email boundaries |
+| `tests/report-outcome.test.mjs` | Savings thresholds and price-drop outcome selection |
+| `tests/workload-draft.test.mjs` | Local draft migration and comparison preference persistence |
+| `tests/usage-csv.test.mjs` | CSV format detection, aggregation, model validation, and malformed data |
+
+Run browser specs with `npx playwright test`: `tests/e2e/p0.spec.ts`
+(primary flow and accessibility), `tests/e2e/report-options.spec.ts`
+(comparison choices), and `tests/e2e/credix.spec.ts` (additional UI flow).
+
 ### AI intake service tests
 
 Run `npm test`. `tests/intake-service.test.mjs` injects a mocked provider and

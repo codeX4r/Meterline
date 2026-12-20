@@ -25,25 +25,28 @@ The current manual estimator requires no environment variables. The production b
 
 ## Current status
 
-The redesigned homepage, optional plain-English intake, manual workload editor, results report, durable report storage, and transactional report email are implemented and verified locally. AI intake extracts a bounded draft on the server, marks inferred fields, and requires review before the deterministic cost engine runs. Pricing assumptions expand inside each workload. The report presents monthly and annual spend, workload volumes, savings, and their underlying rates. The interface uses CSS motion and honors the system?s reduced-motion preference.
+The homepage supports optional plain-English intake, manual and CSV workload entry, local drafts, comparison modes, results reports, report storage, and transactional report email. AI intake extracts a bounded draft on the server, marks inferred fields, and requires review before the deterministic cost engine runs. Pricing assumptions expand inside each workload. The report presents monthly and annual spend, workload volumes, savings, and their underlying rates. The interface honors the system's reduced-motion preference.
 
-The last redesign verification passed lint, TypeScript, the production build, eight engine tests, and two Playwright tests. The later MeterLine naming correction passed TypeScript and desktop and mobile browser checks. See [TESTS.md](docs/TESTS.md) for coverage and browser setup.
+The Node suite currently has 84 tests, with 81 passing and three intake-service failures in the latest local run. See [TESTS.md](TESTS.md) for the failing cases and browser setup.
 
 Desktop, mobile, and report screenshots were captured during local QA. The public deployment URL, demo video, and committed submission screenshots are still pending. Public report sharing and dynamic social previews use Supabase Postgres for durable reports, Redis for shared rate and budget controls, and Resend for transactional email when configured. Deployment and the three customer interviews remain external submission work. See [DELIVERABLES.md](DELIVERABLES.md).
 
 AI intake requires server-side `METERLINE_INTAKE_API_KEY`,
-`METERLINE_INTAKE_MODEL`, `METERLINE_INTAKE_DAILY_BUDGET_USD`,
+`METERLINE_INTAKE_DAILY_BUDGET_USD`,
 `METERLINE_INTAKE_RESERVATION_USD`, `METERLINE_REDIS_REST_URL`, and
 `METERLINE_REDIS_REST_TOKEN`. `METERLINE_INTAKE_BASE_URL` can point to a
-compatible provider endpoint; `METERLINE_INTAKE_TIMEOUT_MS` is optional. The
+compatible provider endpoint; `METERLINE_INTAKE_MODEL` and
+`METERLINE_INTAKE_TIMEOUT_MS` are optional. The
 shared Redis REST store provides atomic IP-window limits and daily budget
-reservations. Supabase stores durable public report snapshots and private lead
-records; `METERLINE_SUPABASE_URL` and
-`METERLINE_SUPABASE_SERVICE_ROLE_KEY` are required in production.
-`METERLINE_RESEND_API_KEY` and
-`METERLINE_EMAIL_FROM` enable the required transactional report email. If the budget, provider, or store
-configuration is missing, AI and saving fail closed while the local manual
-calculator remains available.
+reservations. With both `METERLINE_SUPABASE_URL` and
+`METERLINE_SUPABASE_SERVICE_ROLE_KEY` configured, Supabase stores durable
+public reports and private leads. A Redis-only deployment uses expiring
+reports; partial Supabase configuration fails closed.
+`METERLINE_EMAIL_PROVIDER=resend`, `METERLINE_RESEND_API_KEY`, and a verified
+sender in `METERLINE_RESEND_FROM_EMAIL` or `METERLINE_EMAIL_FROM` enable
+transactional report email. Missing intake configuration disables AI intake;
+missing storage configuration prevents report saving. The local calculator
+remains available in both cases.
 
 The configured Gemini path uses
 `https://generativelanguage.googleapis.com/v1beta/openai/` with Bearer
@@ -73,8 +76,9 @@ This enables `METERLINE_INTAKE_DEV_MOCK=true` and
 `METERLINE_DEV_STORAGE=memory`. The UI labels extracted values as development
 sample data, and the mock still applies the configured budget guard. These flags
 are ignored in production. For real intake and shared report persistence,
-remove both development flags and provide the Redis, Supabase, and provider
-variables listed above. For live Gemini mode, set
+remove both development flags and provide Redis and the provider variables
+listed above. Add both Supabase variables for durable report storage; otherwise
+reports use Redis with expiry. For live Gemini mode, set
 `METERLINE_INTAKE_DEV_MOCK=false`, `METERLINE_DEV_STORAGE=false`, provide the
 Redis and Gemini variables, and verify the selected model first.
 
@@ -98,7 +102,7 @@ Resend before using a production domain.
 
 - Live URL: pending deployment.
 - Demo video: pending recording and upload.
-- Screenshots: local QA captures exist outside the submission directory; add at least three committed images before submitting.
+- Screenshots: none are committed in this repository; add at least three real desktop and mobile captures before submitting.
 - Customer conversations: pending three real interviews. No participant notes or quotes are fabricated in this repository.
 
 [Design system](docs/DESIGN_SYSTEM.md) · [Architecture](docs/ARCHITECTURE.md) · [Pricing sources](docs/PRICING_SOURCES.md) · [Quality placements](docs/MODEL_TIERS.md) · [Tests](docs/TESTS.md) · [Build log](docs/BUILD_LOG.md)

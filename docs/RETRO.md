@@ -1,6 +1,6 @@
 # Retrospective
 
-Working draft updated through the Day 1 and Day 2 implementation and the MeterLine redesign. Complete all five answers at 150–400 words each when the build is finished.
+Evidence-backed working draft through the latest local implementation. The brief requires five first-person answers of 150–400 words each. The author's prompt experiment, independent verification, and self-ratings are still needed; this document does not invent them.
 
 ## 1. Hardest bug and investigation
 
@@ -14,7 +14,7 @@ Candidate from the implementation record. The engine briefly used an .mts source
 
 ## 3. Intake prompt evolution
 
-Pending the first recorded intake experiment. Capture one real test input, its early output, the failure, the exact change, and the rerun result. [Planned prompt and evaluation cases](PROMPTS.md)
+No before/after provider transcript is committed. The current intake tests cover schema rejection and inferred-field behavior, but three of the 84 Node tests fail locally in the latest run. Capture one real test input, its early output, the failure, the exact prompt or schema change, and the rerun result before completing this answer. [Prompt and evaluation cases](PROMPTS.md)
 
 ## 4. AI coding tool use
 

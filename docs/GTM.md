@@ -1,6 +1,12 @@
 # Go-to-market plan
 
-The redesigned MeterLine estimator is verified locally. Distribution, launch targets, and account-review scenarios remain proposals pending deployment and customer interviews.
+This is a proposed acquisition plan, not observed traction. The current
+product can start with manual entry, structured intake, or supported CSV
+usage import, then generate a shareable report. The first outreach should ask
+prospects to review their actual usage assumptions and report trade-offs;
+conversion targets below remain hypotheses until measured.
+
+The manual estimator has local test coverage, while three current intake-service tests fail. Distribution, launch targets, and account-review scenarios remain proposals pending deployment and customer interviews.
 
 The initial user is the engineering lead at a seed to Series A B2B support automation company with 5–30 engineers. They own production inference costs and have a support assistant running on paid APIs. Their team handles both customer-facing chat and background work such as classifying tickets or summarizing closed conversations. That mix gives them different latency and quality requirements within the same bill. This audience and the channel targets are hypotheses to test in the required customer interviews.
 

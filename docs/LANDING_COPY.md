@@ -1,6 +1,6 @@
 # Landing copy
 
-Current homepage copy for the MeterLine manual estimator. Revisit privacy copy when intake or report sharing ships.
+Proposed landing copy for the MeterLine LLM cost analyzer. The FAQ reflects implemented behavior; the social-proof block below is explicitly mocked and must not be presented as a customer claim.
 
 ## Hero headline
 
@@ -8,7 +8,7 @@ Make every token count.
 
 ## Hero subheadline
 
-See what your AI workloads cost today, then compare model prices, caching, and batch rates before you change a thing.
+See what your AI workloads cost today, then compare models, caching, batching, and routing before you change a thing.
 
 ## Primary CTA
 
@@ -16,7 +16,15 @@ Analyze my LLM costs
 
 ## Product example
 
-**Spend comparison** shows a labeled sample workload of one million monthly requests using GPT-5.4 and GPT-5.4 mini. At the catalog?s standard text-token rates, estimated monthly spend is $6,500 versus $1,950, for $4,550 in estimated savings.
+**Spend comparison** shows a labeled synthetic code workload of one million monthly requests, averaging 2,000 input and 100 billed output tokens per request. With no cache, batch, routing, or commitment adjustment, the catalog's standard text-token rates give GPT-5.4 at $6,500 per month and GPT-5.4 mini at $1,950, a $4,550 modeled difference. These are estimates, not a customer result.
+
+## Social proof block (mocked example)
+
+“We could see which assumptions drove the estimate before changing models.” — Illustrative engineering-lead quote, **mocked; not a customer testimonial**. Do not publish it as evidence of customer adoption.
+
+## Analyzer behavior
+
+Users can enter workloads manually, use structured intake, or import usage from the supported CSV format. They can compare current and candidate models, inspect the effect of caching, batching, and routing, and save a local draft before choosing **Save and share report**.
 
 ## FAQ
 
@@ -24,16 +32,18 @@ Analyze my LLM costs
 
 Open your provider’s usage dashboard or logs. Divide total input and billed output tokens by total requests for the same period. Include billed reasoning tokens in your output figure.
 
-### How accurate is the estimate?
+### How accurate is this?
 
 MeterLine uses published text-token rates and the volumes you enter. Check the baseline against your invoice, especially if you already receive discounts or use different pricing tiers.
 
 ### Is my data stored?
 
-Manual drafts stay in your browser's local storage. If you choose **Save and
-share report**, validated workload volumes and modeled results are stored in the
-server database so the public report URL works. Email, company, role, and
-spend-band are stored privately and never appear in the public report.
+Drafts stay in your browser's local storage. Imported CSV data is used to build
+the current analysis. If you choose **Save and share report**, validated
+workload volumes and modeled results are stored by the server so the public
+report URL works. With Supabase configured, reports and leads use separate
+tables; a Redis-only configuration uses expiring records. Email, company, role,
+and spend-band are private lead fields and never appear in the public report.
 
 ### How is my data protected?
 
@@ -43,4 +53,10 @@ public report or its social preview.
 
 ### Can I use a report to choose a model?
 
-Evidence-backed options are a starting point. Run representative requests before switching and check output quality, latency, and failure rates against your own requirements.
+Evidence-backed options are a starting point, not a guarantee. Run representative requests before switching and check output quality, latency, and failure rates against your own requirements.
+
+### Can I import usage data?
+
+Yes. Use the supported CSV format and review the imported workload values before
+running the estimate. The analyzer still treats the result as an estimate based
+on the pricing catalog and the usage data provided.

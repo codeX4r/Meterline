@@ -2,6 +2,11 @@
 
 Checked **2026-12-17**. Rates are USD per million text tokens. Each row identifies the direct billing provider, model ID, and model card. The code catalog carries the pricing, capability, cache and batch source URLs for each selectable model. The table lists the rates it applies. The redesigned MeterLine report shows the relevant source links and check date. An unavailable rate remains unknown or unsupported in the catalog and earns no discount.
 
+This is a dated catalog snapshot, not a live quote. Recheck the linked official
+provider pages and the selectable IDs in `src/lib/model-registry.ts` before
+submission or a customer decision; a price change should update both the
+catalog and its regression tests.
+
 | Provider and model ID | Catalog role | Context / max billable output | Standard input / output | Online cache read / write | Batch input / output | Model limits and capabilities |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | OpenAI `gpt-6.3-astra` | Flagship | 1,050,000 / 128,000 | $8 / $40 | $0.40 / $10 | $4 / $20 | [Model card](https://developers.openai.com/api/docs/models/gpt-6.3-astra) |
