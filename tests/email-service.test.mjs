@@ -29,7 +29,8 @@ test.afterEach(() => {
 function snapshot() {
   return buildReportSnapshot([{
     currentModel: "gpt-5.4",
-    comparisonModel: "gpt-5.4-mini",
+  comparisonMode: "specific-model",
+  comparisonModelId: "gpt-5.4-mini",
     requests: 1000,
     inputTokens: 100,
     outputTokens: 50,

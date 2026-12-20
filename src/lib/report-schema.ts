@@ -5,6 +5,8 @@ import { catalogChecked, modelIds, models } from "./model-registry.ts";
 export const workloadInputSchema = z
   .object({
     currentModel: z.enum(modelIds),
+    comparisonMode: z.enum(["auto", "keep-current", "specific-model"]).default("auto"),
+    comparisonModelId: z.enum(modelIds).optional(),
     comparisonModel: z.union([z.enum(modelIds), z.literal("auto")]).optional(),
     requests: z.number().int().min(1).max(maxRequests),
     inputTokens: z.number().int().min(1).max(1_050_000),
@@ -27,14 +29,22 @@ export const workloadInputSchema = z
     if (currentProblem) {
       context.addIssue({ code: "custom", path: ["inputTokens"], message: currentProblem });
     }
-    if (workload.comparisonModel && workload.comparisonModel !== "auto") {
+    if (workload.comparisonMode === "specific-model") {
+      if (!workload.comparisonModelId) {
+        context.addIssue({ code: "custom", path: ["comparisonModelId"], message: "Choose a comparison model." });
+        return;
+      }
+      if (workload.comparisonModelId === workload.currentModel) {
+        context.addIssue({ code: "custom", path: ["comparisonModelId"], message: "Choose a different model from the current model." });
+        return;
+      }
       const comparisonProblem = tokenProblem(
-        models[workload.comparisonModel],
+        models[workload.comparisonModelId],
         workload.inputTokens,
         workload.outputTokens,
       );
       if (comparisonProblem) {
-        context.addIssue({ code: "custom", path: ["comparisonModel"], message: comparisonProblem });
+        context.addIssue({ code: "custom", path: ["comparisonModelId"], message: comparisonProblem });
       }
     }
   });
@@ -47,6 +57,7 @@ const publicModelSchema = z
     label: z.string().min(1).max(120),
     provider: z.string().min(1).max(80),
     pricingSource: z.string().url(),
+    modelSource: z.string().url().optional(),
   })
   .strict();
 
@@ -64,6 +75,14 @@ const publicLineSchema = z
   .object({
     currentModel: publicModelSchema,
     comparisonModel: publicModelSchema,
+    comparisonMode: z.enum(["auto", "keep-current", "specific-model"]).optional(),
+    primaryMonthly: z.number().finite().optional(),
+    selectedEvidence: z.object({
+      quality: z.enum(["frontier", "balanced", "economy"]),
+      summary: z.string().min(1).max(500),
+      tradeoff: z.string().min(1).max(500),
+      source: z.string().url(),
+    }).strict().optional(),
     routingModel: publicModelSchema.optional(),
     candidates: z.array(publicCandidateSchema).max(3).optional(),
     currentMonthly: z.number().finite(),

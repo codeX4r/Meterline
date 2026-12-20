@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildReportSnapshot,
   createReportOgData,
   createReportId,
   readReportSnapshot,
@@ -16,7 +17,8 @@ import {
 
 const workload = {
   currentModel: "gpt-5.4",
-  comparisonModel: "gpt-5.4-mini",
+  comparisonMode: "specific-model",
+  comparisonModelId: "gpt-5.4-mini",
   requests: 1_000_000,
   inputTokens: 2_000,
   outputTokens: 100,
@@ -75,7 +77,7 @@ test("Supabase persists and retrieves immutable reports with safe idempotent ret
     assert.ok(url.searchParams.has("id") || url.searchParams.has("idempotency_key"));
     return Response.json([persisted]);
   });
-  const first = await saveReportSnapshot([workload], { email: "private@example.com", company: "Private Co" }, "supabase-retry-key-001", { store });
+  const first = await saveReportSnapshot([{ ...workload, comparisonMode: "auto" }], { email: "private@example.com", company: "Private Co" }, "supabase-retry-key-001", { store });
   const retry = await saveReportSnapshot([{ ...workload, requests: 2_000_000 }], { email: "private@example.com" }, "supabase-retry-key-001", { store });
   assert.deepEqual(retry, first);
   assert.deepEqual(await readReportSnapshot(first.reportId, store), first);
@@ -311,7 +313,7 @@ test("snapshots are validated, immutable, idempotent, and pricing-versioned", as
 
 test("ranked options and trade-offs survive public persistence without lead fields", async () => {
   const store = createMemoryStoreForTests();
-  const extraction = { ...workload, requests: 22_000, inputTokens: 4_000, outputTokens: 1_000, task: "extraction", quality: "economy", comparisonModel: "auto", prefixPercent: 0, cacheHitPercent: 0, batchPercent: 0 };
+  const extraction = { ...workload, requests: 22_000, inputTokens: 4_000, outputTokens: 1_000, task: "extraction", quality: "economy", comparisonMode: "auto", prefixPercent: 0, cacheHitPercent: 0, batchPercent: 0 };
   const snapshot = await saveReportSnapshot([extraction], { email: "private@example.com" }, "options-save-key-001", { store });
   const [line] = (await readReportSnapshot(snapshot.reportId, store)).report.lines;
   assert.equal(line.comparisonModel.id, "claude-haiku-5-5");
@@ -329,14 +331,44 @@ test("ranked options and trade-offs survive public persistence without lead fiel
   assert.equal(JSON.stringify(line).includes("private@example.com"), false);
 });
 
+test("report snapshots retain each comparison mode and migrate old workload inputs", () => {
+  const manual = buildReportSnapshot([workload]);
+  assert.equal(manual.workloads[0].comparisonMode, "specific-model");
+  assert.equal(manual.report.lines[0].comparisonModel.id, "gpt-5.4-mini");
+  assert.equal(manual.report.lines[0].comparisonMode, "specific-model");
+  assert.equal(manual.report.lines[0].primaryMonthly, 1950);
+  assert.equal(manual.report.lines[0].selectedEvidence.quality, "balanced");
+
+  const keep = buildReportSnapshot([{ ...workload, comparisonMode: "keep-current" }]);
+  assert.equal(keep.report.lines[0].comparisonMode, "keep-current");
+  assert.equal(keep.report.lines[0].comparisonModel.id, "gpt-5.4");
+  assert.equal(keep.report.lines[0].modelSavings, 0);
+
+  const old = { ...workload, comparisonModel: workload.comparisonModelId };
+  delete old.comparisonMode;
+  delete old.comparisonModelId;
+  const automatic = buildReportSnapshot([old]);
+  assert.equal(automatic.workloads[0].comparisonMode, "auto");
+  assert.equal(automatic.report.lines[0].comparisonMode, "auto");
+  assert.ok(automatic.report.lines[0].candidates.length > 0);
+});
+
 test("older public reports without ranked options still load", async () => {
   const store = createMemoryStoreForTests();
   const snapshot = await saveReportSnapshot([workload], { email: "private@example.com" }, "legacy-save-key-001", { store });
   const legacy = structuredClone(snapshot);
   delete legacy.report.lines[0].candidates;
+  delete legacy.report.lines[0].comparisonMode;
+  delete legacy.report.lines[0].primaryMonthly;
+  delete legacy.report.lines[0].selectedEvidence;
+  delete legacy.workloads[0].comparisonMode;
+  legacy.workloads[0].comparisonModel = legacy.workloads[0].comparisonModelId;
+  delete legacy.workloads[0].comparisonModelId;
   const oldStore = { ...store, async getReportSnapshot() { return legacy; } };
   const loaded = await readReportSnapshot(snapshot.reportId, oldStore);
   assert.equal(loaded.report.lines[0].candidates, undefined);
+  assert.equal(loaded.report.lines[0].comparisonMode, undefined);
+  assert.equal(loaded.workloads[0].comparisonMode, "auto");
 });
 
 test("public reads return not found for invalid or unknown IDs", async () => {

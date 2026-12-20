@@ -69,7 +69,7 @@ Numeric fields. These are NEVER null. The minimum value is 0.
 
 Non-numeric fields. Use null when unknown or ambiguous.
 - currentModel: exact supported model ID or null.
-- comparisonModel: exact supported model ID, "auto", or null.
+- comparisonModel: exact supported model ID, "auto", "keep-current" only when the user explicitly asks to keep their model, or null. Never choose a model for the user.
 - task: chat, extraction, summarization, code, rag, agentic, or null.
 - quality: frontier, balanced, economy, or null.
 - committed: boolean or null.
@@ -221,7 +221,7 @@ function developmentMockOutput(): IntakeOutput {
     workloads: [
       {
         currentModel: "gpt-5.4",
-        comparisonModel: "gpt-5.4-mini",
+        comparisonModel: null,
         requests: 30_000,
         inputTokens: 1_000,
         outputTokens: 100,

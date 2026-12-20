@@ -71,6 +71,16 @@ test("accepts valid structured output and preserves inferred fields", async () =
   assert.deepEqual(result.workloads[0].inferredFields, ["requests", "prefixPercent"]);
 });
 
+test("preserves an explicitly extracted keep-current preference", async () => {
+  setup();
+  const result = await intake("Keep our current model for 30k chats", {
+    config,
+    ip: "keep-current",
+    fetchImpl: async () => providerResponse(output({ comparisonModel: "keep-current" })),
+  });
+  assert.equal(result.workloads[0].comparisonModel, "keep-current");
+});
+
 test("formats Gemini OpenAI-compatible requests without deprecated temperature", async () => {
   setup();
   let requestUrl;

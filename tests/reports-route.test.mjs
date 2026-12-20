@@ -16,7 +16,7 @@ registerHooks({
 const { POST } = await import("../src/app/api/reports/route.ts");
 
 const workload = {
-  currentModel: "gpt-5.4", comparisonModel: "gpt-5.4-mini", requests: 1000,
+  currentModel: "gpt-5.4", comparisonMode: "specific-model", comparisonModelId: "gpt-5.4-mini", requests: 1000,
   inputTokens: 2000, outputTokens: 100, task: "code", quality: "balanced",
   prefixPercent: 0, cacheHitPercent: 0, batchPercent: 0, routingPercent: 0, committed: false,
 };

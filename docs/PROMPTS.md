@@ -70,6 +70,8 @@ the server never fills them with generic estimates. Every field in
 `inferredFields` must be non-null. Unknown model strings, extra properties,
 out-of-range values, model-specific token-limit violations, and malformed JSON
 are rejected before calculation.
+An explicit model ID requests a manual comparison; `"keep-current"` retains
+the current model; null or `"auto"` uses the deterministic automatic recommendation.
 
 ## Operational contract
 

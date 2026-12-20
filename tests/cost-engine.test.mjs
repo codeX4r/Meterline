@@ -28,7 +28,8 @@ test("DeepSeek catalog matches the two published IDs and peak USD prices per mil
 
 const workload = {
   currentModel: "gpt-5.4",
-  comparisonModel: "gpt-5.4-mini",
+  comparisonMode: "specific-model",
+  comparisonModelId: "gpt-5.4-mini",
   requests: 1_000_000,
   inputTokens: 2_000,
   outputTokens: 100,
@@ -44,7 +45,7 @@ const workload = {
 const deepseek = {
   ...workload,
   currentModel: "deepseek-flash",
-  comparisonModel: "auto",
+  comparisonMode: "auto",
   requests: 100_000,
   inputTokens: 1_000,
   task: "chat",
@@ -68,7 +69,7 @@ test("model switching, batching, and caching do not double-count savings", () =>
 test("repeated-prefix tokens alone do not earn cache savings", () => {
   const report = estimateSavings({
     ...workload,
-    comparisonModel: "gpt-5.4",
+    comparisonMode: "keep-current",
     inputTokens: 2_048,
     prefixPercent: 50,
     cacheHitPercent: 0,
@@ -98,7 +99,7 @@ test("unverified batch billing keeps DeepSeek requests online at the peak rate",
 });
 
 test("no eligible savings means zero and no automatic recommendation", () => {
-  const report = estimateSavings({ ...workload, task: "chat", comparisonModel: "auto", prefixPercent: 0, cacheHitPercent: 0, batchPercent: 0 });
+  const report = estimateSavings({ ...workload, task: "chat", comparisonMode: "auto", prefixPercent: 0, cacheHitPercent: 0, batchPercent: 0 });
   assert.equal(report.comparisonModel, report.currentModel);
   assert.equal(report.monthlySavings, 0);
   assert.equal(report.annualSavings, 0);
@@ -113,7 +114,7 @@ for (const [name, changes, expected] of [
   ["zero", { task: "chat", quality: "economy" }, []],
 ]) {
   test(`keeps ${name} ranked, cheaper, evidence-backed alternatives`, () => {
-    const result = estimateSavings({ ...workload, comparisonModel: "auto", prefixPercent: 0, cacheHitPercent: 0, batchPercent: 0, ...changes });
+    const result = estimateSavings({ ...workload, comparisonMode: "auto", prefixPercent: 0, cacheHitPercent: 0, batchPercent: 0, ...changes });
     assert.deepEqual(result.candidates.map(({ id }) => id), expected);
     assert.equal(result.candidates[0]?.model, result.comparisonModel === result.currentModel ? undefined : result.comparisonModel);
     for (const candidate of result.candidates) {
@@ -137,7 +138,7 @@ test("totals add workloads before annualizing and rounding for display", () => {
 
 test("metered cache writes can outweigh modest read savings", () => {
   const report = estimateSavings({
-    ...workload, currentModel: "claude-sonnet-5-5", comparisonModel: undefined,
+    ...workload, currentModel: "claude-sonnet-5-5", comparisonMode: "keep-current",
     prefixPercent: 50, cacheHitPercent: 10, batchPercent: 0,
   });
   assert.equal(report.cacheSavings, 0);
@@ -146,6 +147,65 @@ test("metered cache writes can outweigh modest read savings", () => {
 
 test("model comparisons reject token counts outside the candidate context", () => {
   assert.throws(() => estimateSavings({
-    ...workload, comparisonModel: "qwen/qwen3.8-27b", outputTokens: 16_385,
+    ...workload, comparisonModelId: "qwen/qwen3.8-27b", outputTokens: 16_385,
   }), /output limit/);
+});
+
+test("missing comparison preference defaults to the ranked evidence-backed search", () => {
+  const legacy = { ...workload };
+  delete legacy.comparisonMode;
+  const result = estimateSavings(legacy);
+  assert.equal(result.comparisonMode, "auto");
+  assert.equal(result.comparisonModel, models["gpt-5.4-mini"]);
+  assert.ok(result.candidates.length > 0);
+  assert.equal(result.selectedEvidence?.quality, "balanced");
+});
+
+test("keeping the current model retains model price while applying eligible levers", () => {
+  const result = estimateSavings({ ...workload, comparisonMode: "keep-current", task: "extraction", quality: "economy", routingPercent: 20, committed: true });
+  assert.equal(result.comparisonModel, result.currentModel);
+  assert.equal(result.modelSavings, 0);
+  assert.deepEqual(result.candidates, []);
+  assert.ok(result.batchSavings > 0);
+  assert.ok(result.cacheSavings > 0);
+  assert.ok(result.routingSavings > 0);
+  assert.ok(result.committedSavings > 0);
+});
+
+test("keep-current marks unsupported batch pricing unavailable", () => {
+  const result = estimateSavings({ ...deepseek, comparisonMode: "keep-current" });
+  assert.equal(result.modelSavings, 0);
+  assert.equal(result.batchSavings, 0);
+  assert.ok(result.notices.some((notice) => notice.startsWith("Batch skipped")));
+});
+
+test("manual comparison keeps the exact selected target and warns on insufficient quality", () => {
+  const result = estimateSavings({ ...workload, task: "agentic", quality: "balanced" });
+  assert.equal(result.comparisonMode, "specific-model");
+  assert.equal(result.comparisonModel, models["gpt-5.4-mini"]);
+  assert.equal(result.selectedEvidence?.quality, "economy");
+  assert.deepEqual(result.candidates, []);
+  assert.ok(result.notices.includes("This model may not meet your selected quality requirement for this task."));
+});
+
+test("manual comparison rejects the current model and missing targets", () => {
+  assert.throws(() => estimateSavings({ ...workload, comparisonModelId: "gpt-5.4" }), /different model/);
+  assert.throws(() => estimateSavings({ ...workload, comparisonModelId: undefined }), /Choose a comparison model/);
+});
+
+test("manual comparison reports additional model cost and missing task evidence honestly", () => {
+  const expensive = estimateSavings({ ...workload, comparisonModelId: "gpt-6.3-astra" });
+  assert.equal(expensive.comparisonModel, models["gpt-6.3-astra"]);
+  assert.ok(expensive.modelSavings < 0);
+  assert.equal(expensive.primaryMonthly, 20_000);
+
+  const unverified = estimateSavings({ ...workload, comparisonModelId: "deepseek-flash" });
+  assert.equal(unverified.selectedEvidence, undefined);
+  assert.ok(unverified.notices.some((notice) => notice.includes("no catalog quality evidence")));
+});
+
+test("stored manual target is ignored after switching to another mode", () => {
+  const switched = { ...workload, comparisonMode: "keep-current" };
+  assert.equal(estimateSavings(switched).modelSavings, 0);
+  assert.equal(estimateSavings({ ...switched, comparisonMode: "specific-model" }).comparisonModel, models["gpt-5.4-mini"]);
 });

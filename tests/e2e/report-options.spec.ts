@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const workload = {
-  currentModel: "gpt-5.4", comparisonModel: "auto", requests: 22_000,
+  currentModel: "gpt-5.4", comparisonMode: "auto", requests: 22_000,
   inputTokens: 4_000, outputTokens: 1_000, task: "extraction", quality: "economy",
   prefixPercent: 0, cacheHitPercent: 0, batchPercent: 0, routingPercent: 0, committed: false,
 };

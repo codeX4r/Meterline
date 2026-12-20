@@ -24,10 +24,12 @@ export const qualityTierLabels = {
 export const maxRequests = 1_000_000_000;
 export const committedDiscount = 0.2;
 const qualityRank: Record<Quality, number> = { economy: 0, balanced: 1, frontier: 2 };
+export type ComparisonMode = "auto" | "keep-current" | "specific-model";
 
 export type Workload = {
   currentModel: ModelId;
-  comparisonModel?: ModelId | "auto";
+  comparisonMode?: ComparisonMode;
+  comparisonModelId?: ModelId;
   requests: number;
   inputTokens: number;
   outputTokens: number;
@@ -50,6 +52,12 @@ export function tokenProblem(model: Model, input: number, output: number) {
 }
 
 function validate(workload: Workload) {
+  if (workload.comparisonMode === "specific-model") {
+    if (!workload.comparisonModelId) throw new RangeError("Choose a comparison model.");
+    if (workload.comparisonModelId === workload.currentModel) throw new RangeError("Choose a different model from the current model.");
+    const comparisonProblem = tokenProblem(models[workload.comparisonModelId], workload.inputTokens, workload.outputTokens);
+    if (comparisonProblem) throw new RangeError(comparisonProblem);
+  }
   if (!Number.isSafeInteger(workload.requests) || workload.requests < 1 || workload.requests > maxRequests) {
     throw new RangeError("Enter a whole monthly request count between 1 and 1 billion.");
   }
@@ -93,24 +101,26 @@ export function estimateSavings(workload: Workload) {
   }).sort((a, b) => a.monthly - b.monthly || a.id.localeCompare(b.id, "en"));
 
   let selectedId = workload.currentModel;
-  const comparison = workload.comparisonModel;
-  if (comparison === "auto") {
+  const comparisonMode = workload.comparisonMode ?? "auto";
+  if (comparisonMode === "auto") {
     const best = candidates[0];
     if (!best) notices.push("No automatic switch. This catalog has no priced model with matching task evidence, quality and token limits.");
     else if (best.monthly < currentMonthly) selectedId = best.id;
     else if (best.id !== selectedId) notices.push("No automatic switch. No evidence-backed option is cheaper at standard rates.");
-  } else if (comparison && comparison !== selectedId) {
-    const problem = tokenProblem(models[comparison], inputTokens, outputTokens);
-    if (problem) throw new RangeError(problem);
-    selectedId = comparison;
-    if (!candidates.some((candidate) => candidate.id === comparison)) {
-      notices.push("Manual comparison only. The selected model lacks catalog evidence for this task and quality requirement.");
-    }
+  } else if (comparisonMode === "specific-model") {
+    selectedId = workload.comparisonModelId!;
   }
 
   const comparisonModel = models[selectedId];
   const primaryMonthly = standardCost(comparisonModel);
   const modelSavings = currentMonthly - primaryMonthly;
+  const selectedEvidence = qualityEvidence[selectedId]?.[task];
+  if (comparisonMode === "specific-model") {
+    if (!selectedEvidence) notices.push("Manual comparison only. This model has no catalog quality evidence for the selected task.");
+    else if (qualityRank[selectedEvidence.quality] < qualityRank[quality]) {
+      notices.push("This model may not meet your selected quality requirement for this task.");
+    }
+  }
 
   const batchShare = comparisonModel.batch.status === "priced" ? workload.batchPercent / 100 : 0;
   const batchSavings = comparisonModel.batch.status === "priced"
@@ -160,14 +170,19 @@ export function estimateSavings(workload: Workload) {
   return {
     ...monthlyFigures(currentMonthly, beforeCommit - committedSavings),
     modelSavings,
+    primaryMonthly,
     batchSavings,
     cacheSavings,
     routingSavings,
     committedSavings,
     currentModel,
     comparisonModel,
+    comparisonMode,
+    selectedEvidence,
     routingModel: route?.model,
-    candidates: candidates.filter((candidate) => candidate.id !== workload.currentModel && candidate.monthly < currentMonthly).slice(0, 3),
+    candidates: comparisonMode === "auto"
+      ? candidates.filter((candidate) => candidate.id !== workload.currentModel && candidate.monthly < currentMonthly).slice(0, 3)
+      : [],
     notices,
   };
 }

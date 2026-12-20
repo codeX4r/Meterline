@@ -1,16 +1,16 @@
 "use client";
 
-import { use, useRef, useState, type FormEvent } from "react";
+import { use, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { browser } from "react-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { Combobox } from "@base-ui/react/combobox";
 import {
   ArrowRight,
+  Check,
   ChevronDown,
   Plus,
-  SlidersHorizontal,
   Undo2,
 } from "lucide-react";
-import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import {
   estimateReport,
@@ -26,16 +26,15 @@ import {
   models,
   providers,
   type ModelId,
-  type Provider,
   type Quality,
   type Task,
 } from "@/lib/model-registry";
 import {
-  inferredFieldNames,
   intakeFieldLabels,
   type IntakeOutput,
   type InferredField,
 } from "@/lib/intake-schema";
+import { duplicateDraft, loadDrafts, maxRows, newDraft, saveDrafts, type Draft } from "@/lib/workload-draft";
 import SavingsReport from "./savings-report";
 
 const numericFields = [
@@ -96,83 +95,27 @@ const numericFields = [
 
 type NumericField = (typeof numericFields)[number]["name"];
 type RowErrors = Partial<
-  Record<NumericField | "currentModel" | "task" | "quality" | "comparisonModel", string>
+  Record<NumericField | "currentModel" | "task" | "quality" | "comparisonModelId", string>
 >;
-
-const maxRows = 50;
-const storageKey = "meterline.workloads.v1";
-const draftSchema = z.object({
-  id: z
-    .number()
-    .int()
-    .positive()
-    .max(Number.MAX_SAFE_INTEGER - maxRows),
-  currentModel: z.union([z.enum(modelIds), z.literal("")]),
-  comparisonModel: z.union([
-    z.enum(modelIds),
-    z.literal("auto"),
-    z.literal(""),
-  ]),
-  task: z.union([
-    z.enum(["chat", "extraction", "summarization", "code", "rag", "agentic"]),
-    z.literal(""),
-  ]),
-  quality: z.union([z.enum(["frontier", "balanced", "economy"]), z.literal("")]),
-  committed: z.boolean(),
-  requests: z.string().max(32),
-  inputTokens: z.string().max(32),
-  outputTokens: z.string().max(32),
-  prefixPercent: z.string().max(32),
-  cacheHitPercent: z.string().max(32),
-  batchPercent: z.string().max(32),
-  routingPercent: z.string().max(32),
-  inferredFields: z.array(z.enum(inferredFieldNames)).default([]),
-});
-
-type Draft = z.infer<typeof draftSchema>;
 
 const controlClass = "control";
 const buttonClass = "min-h-11 px-4 py-2 font-semibold";
+const optionPanels = ["advanced", "pricing"] as const;
+type OptionPanel = (typeof optionPanels)[number];
 
-function newDraft(id: number): Draft {
-  return {
-    id,
-    currentModel: "gpt-5.4",
-    comparisonModel: "auto",
-    task: "chat",
-    quality: "balanced",
-    committed: false,
-    requests: "",
-    inputTokens: "",
-    outputTokens: "",
-    prefixPercent: "0",
-    cacheHitPercent: "0",
-    batchPercent: "0",
-    routingPercent: "0",
-    inferredFields: [],
-  };
-}
+type ModelOptionGroup = {
+  value: string;
+  items: { id: ModelId; label: string }[];
+};
 
-function loadDrafts() {
-  try {
-    const stored = window.localStorage.getItem(storageKey);
-    if (stored) {
-      const result = z
-        .array(draftSchema)
-        .min(1)
-        .max(maxRows)
-        .safeParse(JSON.parse(stored));
-      if (
-        result.success &&
-        new Set(result.data.map((row) => row.id)).size === result.data.length
-      )
-        return result.data;
-    }
-  } catch {
-    // Blocked storage and malformed JSON both fall back to a usable form.
-  }
-  return [newDraft(1)];
-}
+const comparisonModelGroups: ModelOptionGroup[] = Object.entries(providers).map(
+  ([provider, label]) => ({
+    value: label,
+    items: modelIds
+      .filter((id) => models[id].provider === provider)
+      .map((id) => ({ id, label: models[id].label })),
+  }),
+);
 
 function validateDraft(row: Draft): { errors: RowErrors; workload: Workload } {
   const errors: RowErrors = {};
@@ -209,13 +152,19 @@ function validateDraft(row: Draft): { errors: RowErrors; workload: Workload } {
         current.maxOutput !== null && outputTokens > current.maxOutput;
       errors[exceedsOutput ? "outputTokens" : "inputTokens"] = problem;
     }
-    if (row.comparisonModel && row.comparisonModel !== "auto") {
+    if (row.comparisonMode === "specific-model" && row.comparisonModelId) {
       const comparisonProblem = tokenProblem(
-        models[row.comparisonModel],
+        models[row.comparisonModelId],
         inputTokens,
         outputTokens,
       );
-      if (comparisonProblem) errors.comparisonModel = comparisonProblem;
+      if (comparisonProblem) errors.comparisonModelId = comparisonProblem;
+    }
+  }
+  if (row.comparisonMode === "specific-model") {
+    if (!row.comparisonModelId) errors.comparisonModelId = "Choose a comparison model.";
+    else if (row.comparisonModelId === row.currentModel) {
+      errors.comparisonModelId = "Choose a different model from the current model.";
     }
   }
 
@@ -224,7 +173,8 @@ function validateDraft(row: Draft): { errors: RowErrors; workload: Workload } {
     workload: {
       ...parsed,
       currentModel: row.currentModel || "gpt-5.4",
-      comparisonModel: row.comparisonModel || undefined,
+      comparisonMode: row.comparisonMode,
+      comparisonModelId: row.comparisonModelId,
       task: row.task || "chat",
       quality: row.quality || "balanced",
       committed: row.committed,
@@ -232,11 +182,102 @@ function validateDraft(row: Draft): { errors: RowErrors; workload: Workload } {
   };
 }
 
+function ModelComparisonSelect({
+  row,
+  error,
+  update,
+}: {
+  row: Draft;
+  error?: string;
+  update: (patch: Partial<Draft>) => void;
+}) {
+  const id = `workload-${row.id}-comparisonModelId`;
+  const describedBy = error ? `${id}-error` : undefined;
+
+  return (
+    <div className="mt-3">
+      <label htmlFor={id} className="block text-sm font-medium text-slate-800">
+        Comparison model
+      </label>
+      <Combobox.Root
+        name="comparisonModelId"
+        items={comparisonModelGroups}
+        multiple={false}
+        value={row.comparisonModelId ?? null}
+        onValueChange={(value) => {
+          if (value) update({ comparisonModelId: value as ModelId });
+        }}
+        itemToStringLabel={(value: ModelId) => models[value].label}
+        itemToStringValue={(value: ModelId) => value}
+        filter={(item: ModelId, query: string) => {
+          const search = query.trim().toLowerCase();
+          return !search || models[item].label.toLowerCase().includes(search) || models[item].provider.toLowerCase().includes(search);
+        }}
+      >
+        <Combobox.InputGroup className="relative mt-1.5">
+          <Combobox.Input
+            id={id}
+            placeholder="Search models…"
+            autoComplete="off"
+            aria-invalid={Boolean(error)}
+            aria-describedby={describedBy}
+            className={`${controlClass} mt-0 pr-11`}
+          />
+          <Combobox.Trigger
+            aria-label="Open model list"
+            className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-r-lg text-muted-foreground transition-colors duration-200 hover:text-foreground focus-visible:text-foreground"
+          >
+            <ChevronDown size={16} aria-hidden="true" />
+          </Combobox.Trigger>
+        </Combobox.InputGroup>
+        <Combobox.Portal>
+          <Combobox.Positioner className="z-30 mt-1 w-[var(--anchor-width)]" sideOffset={4}>
+            <Combobox.Popup className="max-h-72 overflow-auto rounded-lg border border-border bg-popover p-1.5 text-sm shadow-lg">
+              <Combobox.Empty className="px-2.5 py-3 text-muted-foreground">
+                No matching models.
+              </Combobox.Empty>
+              <Combobox.List>
+                {(group: ModelOptionGroup) => (
+                  <Combobox.Group key={group.value} items={group.items}>
+                    <Combobox.GroupLabel className="px-2.5 pb-1 pt-2 text-xs font-semibold text-muted-foreground">
+                      {group.value}
+                    </Combobox.GroupLabel>
+                    <Combobox.Collection>
+                      {(item: { id: ModelId; label: string }) => (
+                        <Combobox.Item
+                          key={item.id}
+                          value={item.id}
+                          className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-foreground outline-none transition-colors duration-150 data-highlighted:bg-accent data-selected:bg-accent/70 motion-reduce:transition-none"
+                        >
+                          <Combobox.ItemIndicator className="flex size-4 shrink-0 items-center justify-center text-primary">
+                            <Check size={14} aria-hidden="true" />
+                          </Combobox.ItemIndicator>
+                          <span className="min-w-0 truncate">{item.label}</span>
+                        </Combobox.Item>
+                      )}
+                    </Combobox.Collection>
+                  </Combobox.Group>
+                )}
+              </Combobox.List>
+            </Combobox.Popup>
+          </Combobox.Positioner>
+        </Combobox.Portal>
+      </Combobox.Root>
+      {error && (
+        <p id={`${id}-error`} className="field-error mt-1 text-sm text-rose-800">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function WorkloadFields({
   row,
   number,
   errors,
   update,
+  duplicate,
   remove,
   showInferredMarkers,
 }: {
@@ -244,14 +285,44 @@ function WorkloadFields({
   number: number;
   errors?: RowErrors;
   update: (patch: Partial<Draft>) => void;
+  duplicate?: () => void;
   remove?: () => void;
   showInferredMarkers: boolean;
 }) {
+  const [activePanel, setActivePanel] = useState<OptionPanel>("advanced");
+  const optionTabRefs = useRef<Record<OptionPanel, HTMLButtonElement | null>>({
+    advanced: null,
+    pricing: null,
+  });
   const provider = row.currentModel ? models[row.currentModel].provider : "";
-  const comparisonError = errors?.comparisonModel;
+  const comparisonError = errors?.comparisonModelId;
   const currentModelError = errors?.currentModel;
   const taskError = errors?.task;
   const qualityError = errors?.quality;
+
+  useEffect(() => {
+    const nextPanel: OptionPanel | undefined = comparisonError
+      ? "advanced"
+      : ["prefixPercent", "cacheHitPercent", "batchPercent", "routingPercent"].some((field) => errors?.[field as NumericField])
+        ? "pricing"
+        : undefined;
+    if (!nextPanel || nextPanel === activePanel) return;
+    const frame = requestAnimationFrame(() => setActivePanel(nextPanel));
+    return () => cancelAnimationFrame(frame);
+  }, [activePanel, comparisonError, errors]);
+
+  function selectPanel(panel: OptionPanel, focus = false) {
+    setActivePanel(panel);
+    if (focus) requestAnimationFrame(() => optionTabRefs.current[panel]?.focus());
+  }
+
+  function handlePanelKeyDown(event: KeyboardEvent<HTMLButtonElement>, panel: OptionPanel) {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    const index = optionPanels.indexOf(panel);
+    const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? optionPanels.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + optionPanels.length) % optionPanels.length;
+    selectPanel(optionPanels[nextIndex], true);
+  }
 
   function inferredMarker(field: InferredField) {
     return showInferredMarkers && row.inferredFields.includes(field) ? (
@@ -265,31 +336,35 @@ function WorkloadFields({
     const id = `workload-${row.id}-${field.name}`;
     const error = errors?.[field.name];
     const hint = "hint" in field ? field.hint : undefined;
+    const isPercentage = field.name.endsWith("Percent");
     const description = [hint && `${id}-hint`, error && `${id}-error`]
       .filter(Boolean)
       .join(" ");
     return (
       <div key={field.name} className="min-w-0 text-sm">
-        <label htmlFor={id} className="block font-medium sm:min-h-12">
+        <label htmlFor={id} className="block font-medium leading-snug">
           {field.label}
           {inferredMarker(field.name)}
         </label>
-        <input
-          id={id}
-          name={field.name}
-          type="number"
-          inputMode={field.step === 1 ? "numeric" : "decimal"}
-          autoComplete="off"
-          required
-          min={field.min}
-          max={field.max}
-          step={field.step}
-          value={row[field.name]}
-          aria-invalid={Boolean(error)}
-          aria-describedby={description || undefined}
-          onChange={(event) => update({ [field.name]: event.target.value })}
-          className={controlClass}
-        />
+        <div className={isPercentage ? "mt-1.5 inline-flex items-center gap-2" : "mt-1.5 w-full max-w-[13rem]"}>
+          <input
+            id={id}
+            name={field.name}
+            type="number"
+            inputMode={field.step === 1 ? "numeric" : "decimal"}
+            autoComplete="off"
+            required
+            min={field.min}
+            max={field.max}
+            step={field.step}
+            value={row[field.name]}
+            aria-invalid={Boolean(error)}
+            aria-describedby={description || undefined}
+            onChange={(event) => update({ [field.name]: event.target.value })}
+            className={`${controlClass} mt-0 ${isPercentage ? "w-24" : "w-full"}`}
+          />
+          {isPercentage && <span className="text-sm font-medium text-muted-foreground">%</span>}
+        </div>
         {hint && (
           <p id={`${id}-hint`} className="mt-1.5 text-xs text-muted-foreground">
             {hint}
@@ -309,7 +384,7 @@ function WorkloadFields({
       <legend className="px-2 text-base font-semibold">
         Workload {number}
       </legend>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="min-w-0 text-sm font-medium text-slate-800">
           Provider
           <select
@@ -428,51 +503,6 @@ function WorkloadFields({
             </span>
           )}
         </label>
-        <label className="min-w-0 text-sm font-medium text-slate-800 sm:col-span-2">
-          Compare with
-          {inferredMarker("comparisonModel")}
-          <select
-            name="comparisonModel"
-            id={`workload-${row.id}-comparisonModel`}
-            value={row.comparisonModel}
-            aria-invalid={Boolean(comparisonError)}
-            aria-describedby={
-              comparisonError
-                ? `workload-${row.id}-comparison-error`
-                : undefined
-            }
-            className={controlClass}
-            onChange={(event) =>
-              update({
-                comparisonModel: event.target.value as Draft["comparisonModel"],
-              })
-            }
-          >
-            <option value="auto">Find an evidence-backed option</option>
-            <option value="">Keep current model</option>
-            {(Object.entries(providers) as [Provider, string][]).map(
-              ([id, label]) => (
-                <optgroup key={id} label={label}>
-                  {modelIds
-                    .filter((model) => models[model].provider === id)
-                    .map((model) => (
-                      <option key={model} value={model}>
-                        {models[model].label}
-                      </option>
-                    ))}
-                </optgroup>
-              ),
-            )}
-          </select>
-          {comparisonError && (
-            <span
-              id={`workload-${row.id}-comparison-error`}
-              className="field-error mt-1 block text-rose-800"
-            >
-              {comparisonError}
-            </span>
-          )}
-        </label>
       </div>
       <div className="mt-6 border-t border-border pt-4">
         <p className="mb-3 text-sm font-semibold">Request volume</p>
@@ -480,40 +510,123 @@ function WorkloadFields({
           {numericFields.slice(0, 3).map(usageInput)}
         </div>
       </div>
-      <details className="estimate-options mt-5 text-sm">
-        <summary>
-          <span className="flex items-center gap-2">
-            <SlidersHorizontal size={16} aria-hidden="true" /> Pricing
-            assumptions
-          </span>
-          <ChevronDown size={17} aria-hidden="true" />
-        </summary>
-        <div className="grid gap-4 pb-4 sm:grid-cols-2">
-          {numericFields.slice(3).map(usageInput)}
-          <label className="inline-flex min-h-11 items-center gap-2.5 sm:col-span-2">
-            <input
-              type="checkbox"
-              name="committed"
-              checked={row.committed}
-              onChange={(event) => update({ committed: event.target.checked })}
-              className="size-4 shrink-0 accent-primary"
-            />
-            Include the assumed 20% committed-capacity discount
-            {inferredMarker("committed")}
-          </label>
+      <div className="mt-5 border-t border-border pt-3">
+        <div role="tablist" aria-label={`Workload ${number} options`} className="flex gap-1 rounded-lg bg-muted/60 p-1">
+          {([
+            ["advanced", "Advanced"],
+            ["pricing", "Pricing options"],
+          ] as const).map(([panel, label]) => (
+            <button
+              key={panel}
+              ref={(element) => { optionTabRefs.current[panel] = element; }}
+              type="button"
+              role="tab"
+              id={`workload-${row.id}-${panel}-tab`}
+              aria-selected={activePanel === panel}
+              aria-controls={`workload-${row.id}-${panel}-panel`}
+              tabIndex={activePanel === panel ? 0 : -1}
+              onClick={() => selectPanel(panel)}
+              onKeyDown={(event) => handlePanelKeyDown(event, panel)}
+              className={`min-h-10 flex-1 rounded-md px-3 text-sm font-semibold transition-colors duration-200 motion-reduce:transition-none ${activePanel === panel ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-      </details>
-      {remove && (
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={remove}
-          className="mt-2 min-h-11"
-          aria-label={`Remove workload ${number}`}
-        >
-          Remove
-        </Button>
-      )}
+        <AnimatePresence initial={false} mode="wait">
+          {activePanel === "advanced" ? (
+            <motion.div
+              key="advanced"
+              id={`workload-${row.id}-advanced-panel`}
+              role="tabpanel"
+              aria-labelledby={`workload-${row.id}-advanced-tab`}
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="overflow-hidden"
+            >
+              <fieldset className="grid grid-cols-1 gap-2 pb-2 pt-4 md:grid-cols-3">
+                <legend className="sr-only">Comparison preference</legend>
+                {([
+                  ["auto", "Automatically find the best evidence-backed alternative", "We'll pick the cheapest models that meet your quality needs and show trade-offs."],
+                  ["keep-current", "Keep current model", "Analyse savings using levers like caching, batch pricing, routing, and committed capacity without changing the current model."],
+                  ["specific-model", "Compare against a specific model", "Choose a model manually to compare cost, quality, and trade-offs."],
+                ] as const).map(([mode, title, description]) => (
+                  <div
+                    key={mode}
+                    className={`min-w-0 cursor-pointer rounded-lg border p-3 transition-[background-color,border-color,box-shadow] duration-200 motion-reduce:transition-none ${row.comparisonMode === mode ? "border-primary/50 bg-accent/55 shadow-sm" : "border-border bg-card/60 hover:border-primary/30"}`}
+                  >
+                    <label className="block cursor-pointer">
+                      <span className="flex items-start gap-3">
+                        <input
+                          type="radio"
+                          name={`comparisonMode-${row.id}`}
+                          value={mode}
+                          checked={row.comparisonMode === mode}
+                          onChange={() => update({ comparisonMode: mode })}
+                          className="mt-1 size-4 shrink-0 accent-primary"
+                        />
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-2 text-sm font-semibold leading-snug text-slate-900">
+                            {title}
+                            {mode === "auto" && <span className="rounded border border-primary/20 px-1.5 py-0.5 text-xs font-medium text-primary">Default</span>}
+                          </span>
+                          <span className="mt-1.5 block text-xs leading-relaxed text-muted-foreground">{description}</span>
+                        </span>
+                      </span>
+                    </label>
+                    {mode === "specific-model" && row.comparisonMode === "specific-model" && (
+                      <AnimatePresence initial={false}>
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.2 }}
+                          className="overflow-hidden"
+                        >
+                          <ModelComparisonSelect row={row} error={comparisonError} update={update} />
+                        </motion.div>
+                      </AnimatePresence>
+                    )}
+                  </div>
+                ))}
+              </fieldset>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="pricing"
+              id={`workload-${row.id}-pricing-panel`}
+              role="tabpanel"
+              aria-labelledby={`workload-${row.id}-pricing-tab`}
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="overflow-hidden"
+            >
+              <div className="grid gap-x-6 gap-y-4 pb-2 pt-4 sm:grid-cols-2">
+                {numericFields.slice(3).map(usageInput)}
+                <label className="inline-flex min-h-11 items-center gap-2.5 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    name="committed"
+                    checked={row.committed}
+                    onChange={(event) => update({ committed: event.target.checked })}
+                    className="size-4 shrink-0 accent-primary"
+                  />
+                  Include the assumed 20% committed-capacity discount
+                  {inferredMarker("committed")}
+                </label>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {duplicate && <Button type="button" variant="ghost" onClick={duplicate} className="min-h-11" aria-label={`Duplicate workload ${number}`}>Duplicate</Button>}
+        {remove && <Button type="button" variant="ghost" onClick={remove} className="min-h-11" aria-label={`Remove workload ${number}`}>Remove</Button>}
+      </div>
     </fieldset>
   );
 }
@@ -548,7 +661,10 @@ export default function WorkloadAnalyzer() {
     return output.workloads.map((line, index) => ({
       id: nextId.current + index,
       currentModel: line.currentModel ?? "",
-      comparisonModel: line.comparisonModel ?? "",
+      comparisonMode: line.comparisonModel === "keep-current" ? "keep-current"
+        : line.comparisonModel && line.comparisonModel !== "auto" ? "specific-model" : "auto",
+      comparisonModelId: line.comparisonModel && line.comparisonModel !== "auto" && line.comparisonModel !== "keep-current"
+        ? line.comparisonModel : undefined,
       task: line.task ?? "",
       quality: line.quality ?? "",
       committed: line.committed ?? false,
@@ -628,7 +744,7 @@ export default function WorkloadAnalyzer() {
     setStatus("");
     if (reviewRequired) setReviewConfirmed(false);
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify(next));
+      saveDrafts(next);
       setStorageError(false);
     } catch {
       setStorageError(true);
@@ -670,8 +786,6 @@ export default function WorkloadAnalyzer() {
         const firstInvalid = form.querySelector<HTMLElement>(
           '[aria-invalid="true"]',
         );
-        const options = firstInvalid?.closest("details");
-        if (options) options.open = true;
         firstInvalid?.focus();
       });
       return;
@@ -812,6 +926,13 @@ export default function WorkloadAnalyzer() {
                         entry.id === row.id ? { ...entry, ...patch } : entry,
                       ),
                     );
+                  }}
+                  duplicate={rows.length >= maxRows ? undefined : () => {
+                    const copy = duplicateDraft(row, nextId.current++);
+                    const next = [...rows];
+                    next.splice(index + 1, 0, copy);
+                    updateRows(next);
+                    requestAnimationFrame(() => document.getElementById(`workload-${copy.id}-requests`)?.focus());
                   }}
                   remove={
                     rows.length < 2

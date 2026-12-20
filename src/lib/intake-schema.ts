@@ -34,6 +34,7 @@ const nullableModelId = z.union([z.enum(modelIds), z.null()]);
 const nullableComparisonModel = z.union([
   z.enum(modelIds),
   z.literal("auto"),
+  z.literal("keep-current"),
   z.null(),
 ]);
 
@@ -92,6 +93,7 @@ export const intakeWorkloadSchema = z
     if (
       line.comparisonModel &&
       line.comparisonModel !== "auto" &&
+      line.comparisonModel !== "keep-current" &&
       line.inputTokens !== null &&
       line.outputTokens !== null
     ) {

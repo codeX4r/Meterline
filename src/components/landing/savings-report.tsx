@@ -272,6 +272,9 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
           className="mt-5 min-w-0 rounded-lg border border-border bg-background p-3 sm:p-5"
         >
           <h4 className="font-semibold text-slate-950">Workload {index + 1}</h4>
+          <p className="mt-1 text-xs font-semibold text-primary">
+            {line.comparisonMode === "auto" ? "Automatic recommendation" : line.comparisonMode === "keep-current" ? "Current model retained" : "Manual comparison"}
+          </p>
           <p className="my-2 wrap-break-word text-sm text-slate-800">
             {line.comparisonModel === line.currentModel
               ? `Keep ${line.currentModel.label}`
@@ -280,6 +283,20 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
               ? ` · Route eligible requests to ${line.routingModel.label}`
               : ""}
           </p>
+          {line.comparisonMode === "specific-model" && (
+            <p className="mb-3 text-sm text-slate-700">
+              Current model {dollars.format(line.currentMonthly)}/month · Selected model {dollars.format(line.primaryMonthly)}/month at standard rates · {line.modelSavings >= 0 ? "Potential model savings" : "Additional model cost"} {dollars.format(Math.abs(line.modelSavings))}/month.
+            </p>
+          )}
+          {line.selectedEvidence && (line.comparisonMode === "specific-model" || line.comparisonModel !== line.currentModel) && (
+            <p className="mb-3 text-sm text-slate-700">
+              Quality tier: {qualityTierLabels[line.selectedEvidence.quality]}. Trade-off: {line.selectedEvidence.tradeoff} Evidence: {line.selectedEvidence.summary}{" "}
+              <a className="text-primary underline underline-offset-2" href={line.selectedEvidence.source}>Task evidence</a>.
+            </p>
+          )}
+          {line.comparisonMode === "specific-model" && !line.selectedEvidence && (
+            <p className="mb-3 text-sm text-amber-900">Quality tier: Unverified for this task. <a className="underline" href={line.comparisonModel.modelSource}>Model information</a>.</p>
+          )}
           <FiguresTable
             figures={line}
             label={`Workload ${index + 1} spend and savings`}
@@ -292,7 +309,7 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
               ))}
             </ul>
           )}
-          {line.candidates.length > 0 ? (
+          {line.comparisonMode === "auto" && (line.candidates.length > 0 ? (
             <>
               <h5 className="mt-4 font-semibold">
                 Evidence-backed options at standard rates
@@ -325,7 +342,7 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
               No catalog option qualifies for an evidence-backed comparison on
               this line.
             </p>
-          )}
+          ))}
           <PriceLinks line={line} />
         </section>
       ))}

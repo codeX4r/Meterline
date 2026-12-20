@@ -32,12 +32,14 @@ function publicModel(model: {
   label: string;
   provider: string;
   pricingSource: string;
-}): { id: ModelId; label: string; provider: string; pricingSource: string } {
+  modelSource: string;
+}): { id: ModelId; label: string; provider: string; pricingSource: string; modelSource: string } {
   return {
     id: model.id ?? "",
     label: model.label,
     provider: model.provider,
     pricingSource: model.pricingSource,
+    modelSource: model.modelSource,
   };
 }
 
@@ -58,6 +60,9 @@ function publicReport(report: ReturnType<typeof estimateReport>): PublicReport {
     lines: report.lines.map((line) => ({
       currentModel: publicModel({ id: modelId(line.currentModel), ...line.currentModel }),
       comparisonModel: publicModel({ id: modelId(line.comparisonModel), ...line.comparisonModel }),
+      comparisonMode: line.comparisonMode,
+      primaryMonthly: line.primaryMonthly,
+      ...(line.selectedEvidence ? { selectedEvidence: line.selectedEvidence } : {}),
       ...(line.routingModel
         ? { routingModel: publicModel({ id: modelId(line.routingModel), ...line.routingModel }) }
         : {}),
