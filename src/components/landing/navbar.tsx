@@ -30,6 +30,7 @@ export default function Navbar() {
           <a href="#method">How it works</a>
           <a href="#example">Example</a>
           <a href="#faq">FAQ</a>
+          <a href="/widget">Widget</a>
         </div>
         <div className="nav-actions">
           <a href="#analyzer" className="action action-primary nav-cta">

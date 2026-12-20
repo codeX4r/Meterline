@@ -7,6 +7,7 @@ const links = [
   { href: "#method", title: "How it works" },
   { href: "#example", title: "Example" },
   { href: "#faq", title: "FAQ" },
+  { href: "/widget", title: "Widget" },
 ];
 
 export function MobileNavigation() {

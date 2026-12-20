@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { browser } from "react-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { Combobox } from "@base-ui/react/combobox";
@@ -17,6 +18,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { workloadInputSchema } from "@/lib/report-schema";
 import {
   estimateReport,
   maxRequests,
@@ -671,6 +673,8 @@ function WorkloadFields({
 export default function WorkloadAnalyzer() {
   use(browser("Workload drafts are stored in this browser."));
   const [rows, setRows] = useState(loadDrafts);
+  const searchParams = useSearchParams();
+  const prefillApplied = useRef(false);
   const nextId = useRef(Math.max(...rows.map((row) => row.id)) + 1);
   const [errors, setErrors] = useState<Record<number, RowErrors>>({});
   const [report, setReport] = useState<ReturnType<
@@ -706,6 +710,28 @@ export default function WorkloadAnalyzer() {
   const addButton = useRef<HTMLButtonElement>(null);
   const calculateButton = useRef<HTMLButtonElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (prefillApplied.current || searchParams.get("source") !== "embed") return;
+    const parsed = workloadInputSchema.safeParse({
+      currentModel: searchParams.get("model"),
+      requests: Number(searchParams.get("requests")),
+      inputTokens: Number(searchParams.get("inputTokens")),
+      outputTokens: Number(searchParams.get("outputTokens")),
+      task: searchParams.get("task") ?? "chat", quality: "balanced", prefixPercent: 0, cacheHitPercent: 0,
+      batchPercent: 0, routingPercent: 0, committed: false, comparisonMode: "auto",
+    });
+    if (!parsed.success) return;
+    const current = rows[0] ?? newDraft(1);
+    const next = [{ ...current, currentModel: parsed.data.currentModel, requests: String(parsed.data.requests), inputTokens: String(parsed.data.inputTokens), outputTokens: String(parsed.data.outputTokens) }, ...rows.slice(1)];
+    prefillApplied.current = true;
+    const frame = requestAnimationFrame(() => {
+      setRows(next);
+      try { saveDrafts(next); } catch { setStorageError(true); }
+      setStatus("Widget values loaded. Complete the task and quality fields before calculating.");
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rows, searchParams]);
 
   function intakeToDrafts(output: IntakeOutput): Draft[] {
     return output.workloads.map((line, index) => ({
