@@ -8,7 +8,12 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  Download,
+  FileText,
+  Info,
+  LoaderCircle,
   Plus,
+  Upload,
   Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,6 +40,7 @@ import {
   type InferredField,
 } from "@/lib/intake-schema";
 import { duplicateDraft, loadDrafts, maxRows, newDraft, saveDrafts, type Draft } from "@/lib/workload-draft";
+import { parseUsageCsv, usageCsvSample, type ImportField, type UsageCsvResult } from "@/lib/usage-csv";
 import SavingsReport from "./savings-report";
 
 const numericFields = [
@@ -102,6 +108,8 @@ const controlClass = "control";
 const buttonClass = "min-h-11 px-4 py-2 font-semibold";
 const optionPanels = ["advanced", "pricing"] as const;
 type OptionPanel = (typeof optionPanels)[number];
+type IntakeTab = "ai" | "csv";
+type CsvImportMode = "replace" | "append";
 
 type ModelOptionGroup = {
   value: string;
@@ -280,6 +288,7 @@ function WorkloadFields({
   duplicate,
   remove,
   showInferredMarkers,
+  importedFields,
 }: {
   row: Draft;
   number: number;
@@ -288,6 +297,7 @@ function WorkloadFields({
   duplicate?: () => void;
   remove?: () => void;
   showInferredMarkers: boolean;
+  importedFields?: Set<ImportField>;
 }) {
   const [activePanel, setActivePanel] = useState<OptionPanel>("advanced");
   const optionTabRefs = useRef<Record<OptionPanel, HTMLButtonElement | null>>({
@@ -346,6 +356,14 @@ function WorkloadFields({
     ) : null;
   }
 
+  function importedMarker(field: ImportField) {
+    return importedFields?.has(field) ? (
+      <span className="ml-2 inline-block rounded border border-primary/20 px-1.5 py-0.5 text-xs font-normal text-primary">
+        Imported
+      </span>
+    ) : null;
+  }
+
   function usageInput(field: (typeof numericFields)[number]) {
     const id = `workload-${row.id}-${field.name}`;
     const error = errors?.[field.name];
@@ -358,6 +376,9 @@ function WorkloadFields({
       <div key={field.name} className="min-w-0 text-sm">
         <label htmlFor={id} className="block font-medium leading-snug">
           {field.label}
+          {field.name === "requests" && importedMarker("requests")}
+          {field.name === "inputTokens" && importedMarker("inputTokens")}
+          {field.name === "outputTokens" && importedMarker("outputTokens")}
           {inferredMarker(field.name)}
         </label>
         <div className={isPercentage ? "mt-1.5 inline-flex items-center gap-2" : "mt-1.5 w-full max-w-[13rem]"}>
@@ -423,6 +444,7 @@ function WorkloadFields({
         </label>
         <label className="min-w-0 text-sm font-medium text-slate-800">
           Current model
+          {importedMarker("currentModel")}
           {inferredMarker("currentModel")}
           <select
             name="currentModel"
@@ -667,6 +689,14 @@ export default function WorkloadAnalyzer() {
   const [intakeMockMode, setIntakeMockMode] = useState(false);
   const [reviewRequired, setReviewRequired] = useState(false);
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
+  const [reviewKind, setReviewKind] = useState<"ai" | "csv">("ai");
+  const [intakeTab, setIntakeTab] = useState<IntakeTab>("ai");
+  const [csvState, setCsvState] = useState<"idle" | "dragging" | "parsing" | "preview" | "error" | "imported">("idle");
+  const [csvResult, setCsvResult] = useState<UsageCsvResult | null>(null);
+  const [csvError, setCsvError] = useState("");
+  const [importedFields, setImportedFields] = useState<Record<number, Set<ImportField>>>({});
+  const csvInput = useRef<HTMLInputElement>(null);
+  const intakeTabRefs = useRef<Record<IntakeTab, HTMLButtonElement | null>>({ ai: null, csv: null });
   const addButton = useRef<HTMLButtonElement>(null);
   const calculateButton = useRef<HTMLButtonElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
@@ -735,6 +765,7 @@ export default function WorkloadAnalyzer() {
       nextId.current += nextRows.length;
       updateRows(nextRows);
       setReviewRequired(true);
+      setReviewKind("ai");
       setReviewConfirmed(false);
       setIntakeMockMode(payload.meta?.developmentMock === true);
       setIntakeState("success");
@@ -748,6 +779,85 @@ export default function WorkloadAnalyzer() {
           : "AI intake failed. Use the manual editor below.",
       );
     }
+  }
+
+  async function parseCsvFile(file: File) {
+    setCsvError("");
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      setCsvState("error");
+      setCsvError("Choose a .csv file.");
+      return;
+    }
+    setCsvState("parsing");
+    try {
+      const text = await file.text();
+      const result = parseUsageCsv(text, file.name);
+      setCsvResult(result);
+      setCsvState("preview");
+    } catch (error) {
+      setCsvState("error");
+      setCsvError(error instanceof Error ? error.message : "That CSV could not be parsed.");
+    }
+  }
+
+  function selectIntakeTab(tab: IntakeTab, focus = false) {
+    setIntakeTab(tab);
+    if (focus) requestAnimationFrame(() => intakeTabRefs.current[tab]?.focus());
+  }
+
+  function handleIntakeTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, tab: IntakeTab) {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    const next = event.key === "Home" ? "ai" : event.key === "End" ? "csv" : tab === "ai" ? "csv" : "ai";
+    selectIntakeTab(next, true);
+  }
+
+  function downloadSampleCsv() {
+    const url = URL.createObjectURL(new Blob([usageCsvSample], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "meterline-usage-sample.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function hasMeaningfulWorkloads() {
+    return rows.some((row) => row.requests || row.inputTokens || row.outputTokens || row.currentModel !== "gpt-5.4" || row.task !== "chat" || row.quality !== "balanced");
+  }
+
+  function importCsvWorkloads(mode: CsvImportMode) {
+    if (!csvResult) return;
+    const imported = csvResult.workloads.map((workload) => {
+      const draft = newDraft(nextId.current++);
+      return {
+        ...draft,
+        currentModel: workload.modelId,
+        task: "" as Draft["task"],
+        quality: "" as Draft["quality"],
+        requests: workload.requests === null ? "" : String(workload.requests),
+        inputTokens: workload.inputTokens === null ? "" : String(workload.inputTokens),
+        outputTokens: workload.outputTokens === null ? "" : String(workload.outputTokens),
+      } satisfies Draft;
+    });
+    if (!imported.length) {
+      setCsvState("error");
+      setCsvError("No usable workloads were found in this CSV.");
+      return;
+    }
+    if (mode === "append" && rows.length + imported.length > maxRows) {
+      setCsvState("error");
+      setCsvError(`Meterline supports up to ${maxRows} workloads at a time.`);
+      return;
+    }
+    const nextRows = mode === "append" ? [...rows, ...imported] : imported;
+    updateRows(nextRows);
+    setImportedFields(Object.fromEntries(imported.map((row, index) => [row.id, new Set(csvResult.workloads[index].importedFields)])));
+    setReviewRequired(true);
+    setReviewKind("csv");
+    setReviewConfirmed(false);
+    setCsvState("imported");
+    setStatus(`${imported.length} ${imported.length === 1 ? "workload" : "workloads"} imported. Review the highlighted fields before calculating.`);
+    requestAnimationFrame(() => reviewHeading.current?.focus());
   }
 
   function updateRows(next: Draft[]) {
@@ -820,58 +930,104 @@ export default function WorkloadAnalyzer() {
         aria-labelledby="intake-title"
         className="workbench-panel mb-5 space-y-4"
       >
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-            Optional AI intake
-          </p>
-          <h3 id="intake-title" className="mt-1 text-xl font-semibold tracking-tight">
-            Describe your workloads in plain English.
-          </h3>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Meterline extracts a draft only. Review and correct every field before any cost is calculated.
-          </p>
-        </div>
-        <form onSubmit={extractIntake} className="space-y-3">
-          <label htmlFor="intake-description" className="block text-sm font-medium">
-            Workload description
-          </label>
-          <textarea
-            id="intake-description"
-            name="description"
-            value={intakeText}
-            onChange={(event) => setIntakeText(event.target.value)}
-            maxLength={4_000}
-            rows={4}
-            required
-            spellCheck
-            autoComplete="off"
-            placeholder="e.g. A support bot handles 40,000 chats monthly on GPT-5.4 with a long shared system prompt…"
-            aria-describedby="intake-description-hint intake-status"
-            className={`${controlClass} min-h-32 resize-y py-3`}
-          />
-          <p id="intake-description-hint" className="text-xs text-muted-foreground">
-            Up to 4,000 characters. Do not include API keys, invoices, or customer data.
-          </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" className={buttonClass} disabled={intakeState === "loading"}>
-              {intakeState === "loading" ? "Extracting…" : "Extract workloads"}
-              {intakeState !== "loading" && <ArrowRight aria-hidden="true" />}
-            </Button>
-            <span id="intake-status" role="status" aria-live="polite" className="text-sm text-muted-foreground">
-              {intakeState === "loading" ? "Reading the description…" : ""}
-            </span>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Optional intake</p>
+            <h3 id="intake-title" className="mt-1 text-xl font-semibold tracking-tight">Add your workloads</h3>
+            <p className="mt-2 text-sm text-muted-foreground">Describe your workload or import usage data. Review the values before calculating savings.</p>
           </div>
-          {intakeError && (
-            <p role="alert" className="text-sm text-rose-800">
-              {intakeError} The manual editor remains available below.
-            </p>
+          <div role="tablist" aria-label="Workload intake method" className="flex rounded-lg bg-muted/60 p-1">
+            {([["ai", "✧ Describe with AI"], ["csv", "↑ Import CSV"]] as const).map(([tab, label]) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                id={`intake-${tab}-tab`}
+                aria-selected={intakeTab === tab}
+                aria-controls={`intake-${tab}-panel`}
+                tabIndex={intakeTab === tab ? 0 : -1}
+                ref={(element) => { intakeTabRefs.current[tab] = element; }}
+                onKeyDown={(event) => handleIntakeTabKeyDown(event, tab)}
+                onClick={() => selectIntakeTab(tab)}
+                className={`min-h-10 rounded-md px-3 text-sm font-semibold transition-colors duration-200 motion-reduce:transition-none ${intakeTab === tab ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <AnimatePresence initial={false} mode="wait">
+          {intakeTab === "ai" ? (
+            <motion.div key="ai-intake" id="intake-ai-panel" role="tabpanel" aria-labelledby="intake-ai-tab" initial={{ opacity: 0, x: -4 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 4 }} transition={{ duration: 0.18 }}>
+              <form onSubmit={extractIntake} className="space-y-3">
+                <label htmlFor="intake-description" className="block text-sm font-medium">Workload description</label>
+                <textarea
+                  id="intake-description"
+                  name="description"
+                  value={intakeText}
+                  onChange={(event) => setIntakeText(event.target.value)}
+                  maxLength={4_000}
+                  rows={4}
+                  required
+                  spellCheck
+                  autoComplete="off"
+                  placeholder="e.g. A support bot handles 40,000 chats monthly on GPT-5.4 with a long shared system prompt…"
+                  aria-describedby="intake-description-hint intake-status"
+                  className={`${controlClass} min-h-32 resize-y py-3`}
+                />
+                <p id="intake-description-hint" className="text-xs text-muted-foreground">Up to 4,000 characters. Do not include API keys, invoices, or customer data.</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button type="submit" className={buttonClass} disabled={intakeState === "loading"}>
+                    {intakeState === "loading" ? "Extracting…" : "Extract workloads"}
+                    {intakeState !== "loading" && <ArrowRight aria-hidden="true" />}
+                  </Button>
+                  <span id="intake-status" role="status" aria-live="polite" className="text-sm text-muted-foreground">{intakeState === "loading" ? "Reading the description…" : ""}</span>
+                </div>
+                {intakeError && <p role="alert" className="text-sm text-rose-800">{intakeError} The manual editor remains available below.</p>}
+                {intakeMockMode && <p role="note" className="text-sm text-amber-900">Development mock mode is active. These sample values are for local review-flow testing only; no provider call was made.</p>}
+              </form>
+            </motion.div>
+          ) : (
+            <motion.div key="csv-intake" id="intake-csv-panel" role="tabpanel" aria-labelledby="intake-csv-tab" initial={{ opacity: 0, x: 4 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -4 }} transition={{ duration: 0.18 }} className="space-y-3">
+              <input ref={csvInput} id="usage-csv-file" type="file" accept=".csv,text/csv" className="sr-only" onChange={(event) => { const file = event.target.files?.[0]; if (file) void parseCsvFile(file); event.target.value = ""; }} />
+              {(csvState === "idle" || csvState === "dragging" || csvState === "error") && (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => csvInput.current?.click()}
+                  onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); csvInput.current?.click(); } }}
+                  onDragOver={(event) => { event.preventDefault(); setCsvState("dragging"); }}
+                  onDragLeave={() => setCsvState(csvError ? "error" : "idle")}
+                  onDrop={(event) => { event.preventDefault(); const file = event.dataTransfer.files[0]; if (file) void parseCsvFile(file); }}
+                  className={`rounded-lg border border-dashed p-5 outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-primary/40 motion-reduce:transition-none ${csvState === "dragging" ? "border-primary bg-accent/70" : "border-border bg-card/40 hover:border-primary/40"}`}
+                >
+                  <div className="flex flex-wrap items-center gap-4">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-primary"><Upload aria-hidden="true" className="size-5" /></span>
+                    <div className="min-w-0 flex-1"><p className="font-semibold">Drop your usage CSV here or click to browse</p><p className="mt-1 text-sm text-muted-foreground">Processed locally in your browser · OpenAI, Anthropic, or Meterline CSV files only</p></div>
+                    <span className="text-xs font-medium text-muted-foreground">Max 10 MB</span>
+                  </div>
+                </div>
+              )}
+              {csvState === "parsing" && <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-lg border border-border bg-card/40 p-4 text-sm"><LoaderCircle aria-hidden="true" className="size-4 animate-spin text-primary motion-reduce:animate-none" /> Reading and validating the CSV…</div>}
+              {csvError && <p role="alert" className="text-sm text-rose-800">{csvError} <button type="button" className="font-semibold underline underline-offset-2" onClick={() => csvInput.current?.click()}>Choose another file</button></p>}
+              <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                <details className="group">
+                  <summary className="cursor-pointer font-medium text-primary">How to export usage data?</summary>
+                  <div className="mt-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2"><a className="underline underline-offset-2" href="https://platform.openai.com/usage" target="_blank" rel="noreferrer">OpenAI Usage dashboard ↗</a><a className="underline underline-offset-2" href="https://console.anthropic.com/settings/usage" target="_blank" rel="noreferrer">Anthropic Usage dashboard ↗</a><span className="sm:col-span-2">Export a CSV from the provider dashboard, then review the detected model and totals here.</span></div>
+                </details>
+                <button type="button" className="inline-flex items-center gap-1.5 font-medium text-primary underline-offset-2 hover:underline" onClick={downloadSampleCsv}><Download aria-hidden="true" className="size-4" /> Download sample CSV</button>
+              </div>
+              {csvResult && (
+                <div className="rounded-lg border border-border bg-card/50 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="flex items-center gap-2 font-semibold"><FileText aria-hidden="true" className="size-4 text-primary" /> {csvResult.fileName}</p><p className="mt-1 text-sm text-muted-foreground">{csvResult.workloads.length} workload{csvResult.workloads.length === 1 ? "" : "s"} detected · {csvResult.periodLabel} · {csvResult.providerLabel}</p></div><span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary"><Check aria-hidden="true" className="size-4" /> {csvState === "imported" ? "Imported" : "Successfully parsed"}</span></div>
+                  <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[38rem] text-left text-sm"><thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground"><tr><th className="pb-2 pr-4 font-medium">Model</th><th className="pb-2 pr-4 font-medium">Requests/mo</th><th className="pb-2 pr-4 font-medium">Avg input</th><th className="pb-2 font-medium">Avg output</th></tr></thead><tbody>{csvResult.workloads.map((workload) => <tr key={`${workload.provider}-${workload.modelId}`} className="border-b border-border/70 last:border-0"><td className="py-2 pr-4 font-medium">{models[workload.modelId].label}</td><td className="py-2 pr-4">{workload.requests?.toLocaleString() ?? "Needs review"}{workload.estimatedMonthly && <span className="ml-1 text-xs text-muted-foreground">est.</span>}</td><td className="py-2 pr-4">{workload.inputTokens?.toLocaleString() ?? "Needs review"}</td><td className="py-2">{workload.outputTokens?.toLocaleString() ?? "Needs review"}</td></tr>)}</tbody></table></div>
+                  {(csvResult.warnings.length > 0 || csvResult.workloads.some((workload) => workload.needsReview.length > 0)) && <p className="mt-3 flex items-start gap-2 text-sm text-muted-foreground"><Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" /> Some values require review before calculating.</p>}
+                  {csvState !== "imported" ? <div className="mt-4 flex flex-wrap items-center gap-2">{hasMeaningfulWorkloads() ? <><Button type="button" className={buttonClass} onClick={() => importCsvWorkloads("replace")}>Replace existing workloads <ArrowRight aria-hidden="true" /></Button><Button type="button" variant="ghost" onClick={() => importCsvWorkloads("append")}>Add to existing</Button></> : <Button type="button" className={buttonClass} onClick={() => importCsvWorkloads("replace")}>Import {csvResult.workloads.length} workload{csvResult.workloads.length === 1 ? "" : "s"} <ArrowRight aria-hidden="true" /></Button>}<button type="button" className="px-2 text-sm font-medium text-muted-foreground hover:text-foreground" onClick={() => { setCsvResult(null); setCsvState("idle"); setCsvError(""); }}>Cancel</button></div> : <p className="mt-4 text-sm text-muted-foreground">Review the imported workloads below, then confirm them before calculating savings.</p>}
+                </div>
+              )}
+            </motion.div>
           )}
-          {intakeMockMode && (
-            <p role="note" className="text-sm text-amber-900">
-              Development mock mode is active. These sample values are for local review-flow testing only; no provider call was made.
-            </p>
-          )}
-        </form>
+        </AnimatePresence>
       </section>
       {reviewRequired && !reviewConfirmed && (
         <section
@@ -884,10 +1040,10 @@ export default function WorkloadAnalyzer() {
             tabIndex={-1}
             className="text-base font-semibold outline-none"
           >
-            Review extracted workloads
+            {reviewKind === "csv" ? "Review imported workloads" : "Review extracted workloads"}
           </h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            Fields inferred from your description are marked below. Correct missing or uncertain values, then confirm before calculating.
+            {reviewKind === "csv" ? "Imported values are marked below. Confirm the task, quality, and optimization assumptions before calculating." : "Fields inferred from your description are marked below. Correct missing or uncertain values, then confirm before calculating."}
           </p>
           {!reviewConfirmed && (
             <Button
@@ -934,6 +1090,7 @@ export default function WorkloadAnalyzer() {
                   number={index + 1}
                   errors={errors[row.id]}
                   showInferredMarkers={reviewConfirmed}
+                  importedFields={importedFields[row.id]}
                   update={(patch) => {
                     updateRows(
                       rows.map((entry) =>
@@ -943,6 +1100,9 @@ export default function WorkloadAnalyzer() {
                   }}
                   duplicate={rows.length >= maxRows ? undefined : () => {
                     const copy = duplicateDraft(row, nextId.current++);
+                    if (importedFields[row.id]) {
+                      setImportedFields((current) => ({ ...current, [copy.id]: new Set(current[row.id]) }));
+                    }
                     const next = [...rows];
                     next.splice(index + 1, 0, copy);
                     updateRows(next);
