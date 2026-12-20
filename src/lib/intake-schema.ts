@@ -47,8 +47,8 @@ export const intakeWorkloadSchema = z
   .object({
     currentModel: nullableModelId,
     comparisonModel: nullableComparisonModel,
-    requests: nullableInteger(1, maxRequests),
-    inputTokens: nullableInteger(1, 1_050_000),
+    requests: nullableInteger(0, maxRequests),
+    inputTokens: nullableInteger(0, 1_050_000),
     outputTokens: nullableInteger(0, 1_050_000),
     task: z.union([z.enum(intakeTasks), z.null()]),
     quality: z.union([z.enum(intakeQualities), z.null()]),

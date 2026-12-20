@@ -294,23 +294,37 @@ function WorkloadFields({
     advanced: null,
     pricing: null,
   });
-  const provider = row.currentModel ? models[row.currentModel].provider : "";
+  const provider =
+    row.currentModel && models[row.currentModel]
+      ? models[row.currentModel].provider
+      : "";
   const comparisonError = errors?.comparisonModelId;
   const currentModelError = errors?.currentModel;
   const taskError = errors?.task;
   const qualityError = errors?.quality;
 
+  const hasPricingError = [
+    "prefixPercent",
+    "cacheHitPercent",
+    "batchPercent",
+    "routingPercent",
+  ].some((field) => Boolean(errors?.[field as NumericField]));
+
   useEffect(() => {
     const nextPanel: OptionPanel | undefined = comparisonError
       ? "advanced"
-      : ["prefixPercent", "cacheHitPercent", "batchPercent", "routingPercent"].some((field) => errors?.[field as NumericField])
+      : hasPricingError
         ? "pricing"
         : undefined;
-    if (!nextPanel || nextPanel === activePanel) return;
-    const frame = requestAnimationFrame(() => setActivePanel(nextPanel));
-    return () => cancelAnimationFrame(frame);
-  }, [activePanel, comparisonError, errors]);
 
+    if (!nextPanel || nextPanel === activePanel) return;
+
+    const frame = requestAnimationFrame(() => {
+      setActivePanel(nextPanel);
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [activePanel, comparisonError, hasPricingError]);
   function selectPanel(panel: OptionPanel, focus = false) {
     setActivePanel(panel);
     if (focus) requestAnimationFrame(() => optionTabRefs.current[panel]?.focus());
@@ -710,7 +724,7 @@ export default function WorkloadAnalyzer() {
       if (!response.ok || !payload.data) {
         throw new Error(
           payload.error?.message ??
-            "AI intake did not return workload data. Use the manual editor below.",
+          "AI intake did not return workload data. Use the manual editor below.",
         );
       }
 
@@ -938,12 +952,12 @@ export default function WorkloadAnalyzer() {
                     rows.length < 2
                       ? undefined
                       : () => {
-                          updateRows(
-                            rows.filter((entry) => entry.id !== row.id),
-                          );
-                          setRemoved({ row, index });
-                          addButton.current?.focus();
-                        }
+                        updateRows(
+                          rows.filter((entry) => entry.id !== row.id),
+                        );
+                        setRemoved({ row, index });
+                        addButton.current?.focus();
+                      }
                   }
                 />
                 {reviewRequired && !reviewConfirmed && row.inferredFields.length > 0 && (

@@ -10,6 +10,71 @@ import {
   StoreUnavailable,
 } from "./server-store.ts";
 
+function isSupportedModelId(value: unknown): value is (typeof modelIds)[number] {
+  return (
+    typeof value === "string" &&
+    (modelIds as readonly string[]).includes(value)
+  );
+}
+
+function normalizeProviderModels(value: unknown): unknown {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("workloads" in value) ||
+    !Array.isArray(value.workloads)
+  ) {
+    return value;
+  }
+
+  return {
+    ...value,
+    workloads: value.workloads.map((workload: unknown) => {
+      if (
+        !workload ||
+        typeof workload !== "object" ||
+        Array.isArray(workload)
+      ) {
+        return workload;
+      }
+
+      const line = workload as Record<string, unknown>;
+
+      const currentModel = isSupportedModelId(line.currentModel)
+        ? line.currentModel
+        : null;
+
+      const comparisonModel =
+        line.comparisonModel === "auto" ||
+        line.comparisonModel === "keep-current" ||
+        isSupportedModelId(line.comparisonModel)
+          ? line.comparisonModel
+          : null;
+
+      const inferredFields = Array.isArray(line.inferredFields)
+        ? line.inferredFields.filter((field) => {
+            if (field === "currentModel" && currentModel === null) {
+              return false;
+            }
+
+            if (field === "comparisonModel" && comparisonModel === null) {
+              return false;
+            }
+
+            return true;
+          })
+        : line.inferredFields;
+
+      return {
+        ...line,
+        currentModel,
+        comparisonModel,
+        inferredFields,
+      };
+    }),
+  };
+}
+
 export const MAX_DESCRIPTION_CHARS = 4_000;
 export const MAX_BODY_BYTES = 16_000;
 export const MAX_WORKLOADS = 10;
@@ -247,7 +312,8 @@ function developmentMockOutput(): IntakeOutput {
 }
 
 function parseProviderOutput(value: unknown): IntakeOutput {
-  const result = intakeOutputSchema.safeParse(value);
+  const normalizedValue = normalizeProviderModels(value);
+  const result = intakeOutputSchema.safeParse(normalizedValue);
   if (result.success) {
     if (result.data.workloads.length === 0) {
       throw new IntakeFailure(
