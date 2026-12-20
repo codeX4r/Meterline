@@ -41,6 +41,7 @@ import {
 } from "@/lib/intake-schema";
 import { duplicateDraft, loadDrafts, maxRows, newDraft, saveDrafts, type Draft } from "@/lib/workload-draft";
 import { parseUsageCsv, usageCsvSample, type ImportField, type UsageCsvResult } from "@/lib/usage-csv";
+import { pricedCatalog, type ActivePricing } from "@/lib/pricing";
 import SavingsReport from "./savings-report";
 
 const numericFields = [
@@ -676,6 +677,11 @@ export default function WorkloadAnalyzer() {
     typeof estimateReport
   > | null>(null);
   const [reportWorkloads, setReportWorkloads] = useState<Workload[]>([]);
+  const [pricingDate, setPricingDate] = useState<string>(catalogChecked);
+  const [alertsAvailable, setAlertsAvailable] = useState(false);
+  const [alertsPreview, setAlertsPreview] = useState(false);
+  const [calculating, setCalculating] = useState(false);
+  const calculation = useRef<AbortController | null>(null);
   const [storageError, setStorageError] = useState(false);
   const [removed, setRemoved] = useState<{ row: Draft; index: number } | null>(
     null,
@@ -861,6 +867,9 @@ export default function WorkloadAnalyzer() {
   }
 
   function updateRows(next: Draft[]) {
+    calculation.current?.abort();
+    calculation.current = null;
+    setCalculating(false);
     setRows(next);
     setReport(null);
     setReportWorkloads([]);
@@ -884,7 +893,7 @@ export default function WorkloadAnalyzer() {
     );
   }
 
-  function calculate(event: FormEvent<HTMLFormElement>) {
+  async function calculate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (reviewRequired && !reviewConfirmed) {
       setStatus("Review the extracted values and confirm them before calculating.");
@@ -916,7 +925,28 @@ export default function WorkloadAnalyzer() {
     }
 
     const workloads = checked.map(({ workload }) => workload);
-    setReport(workloads.length ? estimateReport(workloads) : null);
+    if (calculation.current) return;
+    const controller = new AbortController();
+    calculation.current = controller;
+    setCalculating(true);
+    let pricing: ActivePricing | null = null;
+    let available = false;
+    let preview = false;
+    try {
+      const response = await fetch("/api/reports", {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
+      });
+      if (response.ok) ({ pricing, alertsAvailable: available, alertsPreview: preview = false } = await response.json());
+    } catch {
+      // The packaged catalog keeps local calculations available if storage is down.
+    }
+    if (controller.signal.aborted) return;
+    calculation.current = null;
+    setCalculating(false);
+    setPricingDate(pricing?.checkedAt.slice(0, 10) ?? catalogChecked);
+    setAlertsAvailable(available);
+    setAlertsPreview(preview);
+    setReport(workloads.length ? estimateReport(workloads, pricedCatalog(pricing?.prices)) : null);
     setReportWorkloads(workloads);
     setStatus("Savings report ready.");
     requestAnimationFrame(() =>
@@ -1146,9 +1176,9 @@ export default function WorkloadAnalyzer() {
             ref={calculateButton}
             type="submit"
             className={buttonClass}
-            disabled={reviewRequired && !reviewConfirmed}
+            disabled={calculating || (reviewRequired && !reviewConfirmed)}
           >
-            {reviewRequired && !reviewConfirmed
+            {calculating ? "Calculating…" : reviewRequired && !reviewConfirmed
               ? "Confirm values to calculate"
               : "Calculate savings"} <ArrowRight aria-hidden="true" />
           </Button>
@@ -1174,7 +1204,7 @@ export default function WorkloadAnalyzer() {
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          USD text-token rates checked {catalogChecked}.
+          USD text-token rates checked {pricingDate}.
         </p>
         {rows.length >= maxRows && (
           <p className="text-sm text-slate-600">
@@ -1195,7 +1225,7 @@ export default function WorkloadAnalyzer() {
           {status}
         </p>
       </form>
-      {report && <SavingsReport report={report} workloads={reportWorkloads} />}
+      {report && <SavingsReport report={report} workloads={reportWorkloads} pricingDate={pricingDate} alertsAvailable={alertsAvailable} alertsPreview={alertsPreview} />}
     </div>
   );
 }

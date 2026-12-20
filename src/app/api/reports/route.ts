@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { sendReportEmail } from "@/lib/email-service";
+import { getEmailConfigurationStatus, priceAlertOrigin, sendReportEmail } from "@/lib/email-service";
 import { saveReportSnapshot } from "@/lib/report-service";
 import {
   reportSaveRequestSchema,
 } from "@/lib/report-schema";
 import {
   getReportRetentionSeconds,
+  getPricingStores,
   getServerStore,
   StoreUnavailable,
 } from "@/lib/server-store";
@@ -16,6 +17,10 @@ const MAX_BODY_BYTES = 64_000;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1_000;
 const RATE_LIMIT_MAX_REQUESTS = 5;
 
+function previewPriceAlerts() {
+  return process.env.NODE_ENV === "development" && process.env.METERLINE_DEV_PRICE_ALERT_PREVIEW === "true";
+}
+
 function jsonResponse(body: unknown, status: number, headers: Record<string, string> = {}) {
   return Response.json(body, {
     status,
@@ -23,7 +28,24 @@ function jsonResponse(body: unknown, status: number, headers: Record<string, str
   });
 }
 
+export async function GET() {
+  if (previewPriceAlerts()) return jsonResponse({ pricing: null, alertsAvailable: true, alertsPreview: true }, 200);
+  const stores = getPricingStores();
+  if (!stores) return jsonResponse({ pricing: null, alertsAvailable: false }, 200);
+  try {
+    return jsonResponse({
+      pricing: await stores.reports.getActivePricing(),
+      alertsAvailable: !!priceAlertOrigin() && getEmailConfigurationStatus().configured,
+    }, 200);
+  } catch {
+    return jsonResponse({ error: { code: "PRICING_UNAVAILABLE" } }, 503);
+  }
+}
+
 export async function POST(request: Request) {
+  if (previewPriceAlerts()) {
+    return jsonResponse({ error: { code: "PREVIEW_ONLY", message: "Report saving is disabled in the local price alert preview." } }, 503);
+  }
   const declaredLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
     return jsonResponse({ error: { code: "INPUT_TOO_LARGE", message: "The report payload is too large." } }, 413);
@@ -61,6 +83,9 @@ export async function POST(request: Request) {
       return jsonResponse({
         error: { code: "RATE_LIMITED", message: "Too many report attempts. Try again later." },
       }, 429, { "Retry-After": String(rate.retryAfterSeconds ?? RATE_LIMIT_WINDOW_MS / 1_000) });
+    }
+    if (parsed.lead.priceAlert?.enabled && (!priceAlertOrigin() || !getEmailConfigurationStatus().configured)) {
+      return jsonResponse({ error: { code: "ALERTS_UNAVAILABLE", message: "Price alerts are temporarily unavailable." } }, 503);
     }
     const snapshot = await saveReportSnapshot(
       parsed.workloads,

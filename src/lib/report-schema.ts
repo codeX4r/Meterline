@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { maxRequests, tokenProblem, type Workload } from "./cost-engine.ts";
-import { catalogChecked, modelIds, models } from "./model-registry.ts";
+import { modelIds, models } from "./model-registry.ts";
+import { priceAlertPreferenceSchema } from "./price-alert-preference.ts";
 
 export const workloadInputSchema = z
   .object({
@@ -116,7 +117,8 @@ export const publicReportSnapshotSchema = z
   .object({
     reportId: z.string().regex(/^[A-Za-z0-9_-]{24}$/),
     schemaVersion: z.literal(1),
-    catalogChecked: z.literal(catalogChecked),
+    catalogChecked: z.iso.date(),
+    pricingVersion: z.number().int().nonnegative().optional(),
     calculatedAt: z.string().datetime({ offset: true }),
     workloads: reportWorkloadsSchema,
     report: publicReportSchema,
@@ -132,6 +134,7 @@ export const leadFieldsSchema = z
       .enum(["under-1k", "1k-10k", "10k-50k", "50k-plus", "prefer-not-to-say"])
       .optional(),
     priceDropAlert: z.boolean().optional(),
+    priceAlert: z.union([z.strictObject({ enabled: z.literal(false) }), priceAlertPreferenceSchema]).optional(),
   })
   .strict();
 

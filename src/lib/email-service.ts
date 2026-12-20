@@ -2,6 +2,7 @@ import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { z } from "zod";
 import type { PublicReportSnapshot } from "./report-schema.ts";
 import { publicReportSnapshotSchema } from "./report-schema.ts";
+import type { AlertDetails } from "./price-alert-logic.ts";
 
 type ReportEmailOptions = {
   to: string | string[];
@@ -161,34 +162,53 @@ export function createReportPdf(snapshot: PublicReportSnapshot, reportUrl: strin
   return new TextEncoder().encode(pdf);
 }
 
-async function sendWithSes({ to, reportUrl, snapshot }: ReportEmailOptions) {
+type EmailMessage = { subject: string; text: string; html: string };
+type Attachment = { filename: string; bytes: Uint8Array };
+
+class EmailResponseError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super("Transactional email failed.");
+    this.status = status;
+  }
+}
+
+export function isEmailThrottled(error: unknown) {
+  if (error instanceof EmailResponseError) return error.status === 429;
+  return (error as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata?.httpStatusCode === 429;
+}
+
+async function sendWithSes(to: string | string[], content: EmailMessage, attachment?: Attachment) {
   const from = process.env.METERLINE_SES_FROM_EMAIL?.trim();
   if (!from) throw new Error("SES sender is not configured.");
-  const content = reportEmailContent(snapshot, reportUrl);
-  const client = new SESv2Client({ region: process.env.METERLINE_SES_REGION?.trim() || process.env.AWS_REGION || "ap-south-1" });
+  const client = new SESv2Client({
+    region: process.env.METERLINE_SES_REGION?.trim() || process.env.AWS_REGION || "ap-south-1",
+    ...(!attachment ? { maxAttempts: 1 } : {}),
+  });
   await client.send(new SendEmailCommand({
     FromEmailAddress: from,
     Destination: { ToAddresses: Array.isArray(to) ? to : [to] },
     Content: {
       Simple: {
-        Subject: { Data: "Your Meterline LLM savings report", Charset: "UTF-8" },
+        Subject: { Data: content.subject, Charset: "UTF-8" },
         Body: {
           Text: { Data: content.text, Charset: "UTF-8" },
           Html: { Data: content.html, Charset: "UTF-8" },
         },
-        Attachments: [{
-          RawContent: createReportPdf(snapshot, reportUrl),
-          FileName: `meterline-report-${snapshot.reportId}.pdf`,
+        ...(attachment ? { Attachments: [{
+          RawContent: attachment.bytes,
+          FileName: attachment.filename,
           ContentDisposition: "ATTACHMENT",
           ContentTransferEncoding: "BASE64",
           ContentType: "application/pdf",
-        }],
+        }] } : {}),
       },
     },
-  }));
+  }), attachment ? undefined : { abortSignal: AbortSignal.timeout(8_000) });
 }
 
-async function sendWithResend({ to, reportUrl, idempotencyKey, snapshot }: ReportEmailOptions) {
+async function sendWithResend(to: string | string[], content: EmailMessage, idempotencyKey: string, attachment?: Attachment) {
   const apiKey = process.env.METERLINE_RESEND_API_KEY?.trim();
   const from = process.env.METERLINE_RESEND_FROM_EMAIL?.trim() || process.env.METERLINE_EMAIL_FROM?.trim();
   if (!apiKey || !from) throw new Error("Resend fallback is not configured.");
@@ -198,24 +218,60 @@ async function sendWithResend({ to, reportUrl, idempotencyKey, snapshot }: Repor
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
       "User-Agent": "meterline-optimizer/0.1",
-      "Idempotency-Key": `meterline-report-${idempotencyKey}`,
+      "Idempotency-Key": idempotencyKey,
     },
     signal: AbortSignal.timeout(8_000),
     body: JSON.stringify({
       from,
       to: Array.isArray(to) ? to : [to],
-      subject: "Your Meterline LLM savings report",
-      ...reportEmailContent(snapshot, reportUrl),
-      attachments: [{ filename: `meterline-report-${snapshot.reportId}.pdf`, content: Buffer.from(createReportPdf(snapshot, reportUrl)).toString("base64"), content_type: "application/pdf" }],
+      ...content,
+      ...(attachment ? { attachments: [{ filename: attachment.filename, content: Buffer.from(attachment.bytes).toString("base64"), content_type: "application/pdf" }] } : {}),
     }),
   });
-  if (!response.ok) throw new Error("Transactional email failed.");
+  if (!response.ok) throw new EmailResponseError(response.status);
 }
 
 export async function sendReportEmail(options: ReportEmailOptions) {
-  const validated = reportEmailOptionsSchema.parse(options);
-  const provider = process.env.METERLINE_EMAIL_PROVIDER?.trim().toLowerCase() || "ses";
-  if (provider === "resend") return sendWithResend(validated);
-  if (provider === "ses") return sendWithSes(validated);
+  const { to, reportUrl, snapshot, idempotencyKey } = reportEmailOptionsSchema.parse(options);
+  const provider = getEmailConfigurationStatus().provider;
+  const content = { subject: "Your Meterline LLM savings report", ...reportEmailContent(snapshot, reportUrl) };
+  const attachment = { filename: `meterline-report-${snapshot.reportId}.pdf`, bytes: createReportPdf(snapshot, reportUrl) };
+  if (provider === "resend") return sendWithResend(to, content, `meterline-report-${idempotencyKey}`, attachment);
+  if (provider === "ses") return sendWithSes(to, content, attachment);
   throw new Error("Unsupported email provider.");
+}
+
+export function priceAlertOrigin() {
+  try {
+    const configured = process.env.METERLINE_PUBLIC_ORIGIN?.trim();
+    const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    if (!configured && !productionHost) return null;
+    const url = new URL(configured || `https://${productionHost}`);
+    const localDevelopment = process.env.NODE_ENV === "development" && url.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    return (url.protocol === "https:" || localDevelopment) && !url.username && !url.password ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function sendPriceAlertEmail(provider: "ses" | "resend", to: string, origin: string,
+  reportId: string, pricingVersion: number, details: AlertDetails) {
+  const recipient = recipientSchema.parse(to);
+  if (!/^[A-Za-z0-9_-]{24}$/.test(reportId)) throw new Error("Invalid report ID.");
+  const reportUrl = new URL(`/reports/${reportId}`, origin).toString();
+  const subject = details.recommendations.length ? "Your Meterline recommendation changed" : "Your Meterline savings changed";
+  const lines = [
+    "Official pricing changed for a model relevant to your saved workload.",
+    `Previous monthly savings: ${currency.format(details.previousSavings)}`,
+    `Updated monthly savings: ${currency.format(details.newSavings)}`,
+    ...details.recommendations.slice(0, 5).map(({ workload, previous, next }) => `Workload ${workload}: ${previous} → ${next}`),
+  ];
+  const content = {
+    subject,
+    text: [...lines, "View your updated report: " + reportUrl].join("\n\n"),
+    html: lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("") + `<p><a href="${escapeHtml(reportUrl)}">View your updated report</a></p>`,
+  };
+  if (provider === "resend") return sendWithResend(recipient, content, `meterline-price-${reportId}-${pricingVersion}`);
+  return sendWithSes(recipient, content);
 }

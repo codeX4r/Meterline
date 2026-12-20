@@ -1,4 +1,7 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { allPrices, baselinePricing, type ActivePricing, type priceChanges } from "./pricing.ts";
+import { reportPriceDependencies, type AlertDetails } from "./price-alert-logic.ts";
+import type { checkOfficialPrices } from "./official-pricing.ts";
 import {
   publicReportSnapshotSchema,
   type LeadFields,
@@ -13,6 +16,7 @@ export type RateLimitResult = {
 };
 
 export type ServerStore = {
+  getActivePricing?(): Promise<ActivePricing>;
   consumeRateLimit(
     key: string,
     windowMs: number,
@@ -162,6 +166,15 @@ class UpstashRestStore implements ServerStore {
     return payload.result;
   }
 
+  async lockPricing() {
+    const key = "meterline:pricing-monitor:lock";
+    const token = randomUUID();
+    if (await this.command(["SET", key, token, "NX", "EX", "330"]) !== "OK") return null;
+    return async () => {
+      await this.command(["EVAL", "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0", "1", key, token]);
+    };
+  }
+
   async consumeRateLimit(key: string, windowMs: number, maxRequests: number) {
     const result = (await this.command([
       "EVAL",
@@ -260,6 +273,19 @@ type ReportRow = {
   calculated_at: string;
   workloads: unknown;
   report: unknown;
+  pricing_version?: number;
+};
+
+type PricingRow = { version: number; checked_at: string; prices: unknown; changes: ReturnType<typeof priceChanges> };
+type AlertState = "pending" | "sending" | "sent" | "uncertain";
+export type PriceAlertRow = {
+  report_id: string;
+  pricing_version: number;
+  details: AlertDetails;
+  state: AlertState;
+  first_attempt_at: string | null;
+  provider: "resend" | "ses" | null;
+  meterline_report_leads: { email: string };
 };
 
 class SupabaseReportStore {
@@ -289,6 +315,7 @@ class SupabaseReportStore {
           ...(init.headers ?? {}),
         },
         cache: "no-store",
+        signal: init.signal ?? AbortSignal.timeout(8_000),
       });
     } catch {
       throw new StoreUnavailable(diagnostics);
@@ -307,6 +334,14 @@ class SupabaseReportStore {
 
   async putReportSnapshot(snapshot: PublicReportSnapshot, lead: LeadFields, idempotencyKey: string) {
     const validated = publicReportSnapshotSchema.parse(snapshot);
+    if (validated.pricingVersion !== undefined) {
+      const [saved] = await this.rpc<ReportRow[]>("save_priced_report", {
+        p_snapshot: validated, p_lead: lead, p_key: idempotencyKey,
+        p_dependencies: reportPriceDependencies(validated),
+      });
+      if (!saved) throw new StoreUnavailable();
+      return this.toSnapshot(saved);
+    }
     const inserted = await this.request("/meterline_reports?on_conflict=idempotency_key", {
       method: "POST",
       headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
@@ -345,7 +380,7 @@ class SupabaseReportStore {
 
   async getReportSnapshot(reportId: string) {
     if (!validateReportId(reportId)) return null;
-    const response = await this.request(`/meterline_reports?select=id,schema_version,catalog_checked,calculated_at,workloads,report&id=eq.${encodeURIComponent(reportId)}&limit=1`);
+    const response = await this.request(`/meterline_reports?id=eq.${encodeURIComponent(reportId)}&limit=1`);
     const rows = (await response.json()) as ReportRow[];
     return rows[0] ? this.toSnapshot(rows[0]) : null;
   }
@@ -358,11 +393,110 @@ class SupabaseReportStore {
     });
   }
 
+  private async rpc<T>(name: string, body: Record<string, unknown>): Promise<T> {
+    const response = await this.request("/rpc/meterline_" + name, { method: "POST", body: JSON.stringify(body) });
+    return response.status === 204 ? undefined as T : response.json() as Promise<T>;
+  }
+
+  private async rows<T>(table: string, query: Record<string, string>): Promise<T[]> {
+    const response = await this.request("/meterline_" + table + "?" + new URLSearchParams(query));
+    return response.json() as Promise<T[]>;
+  }
+
+  private async update(table: string, filter: Record<string, string>, body: Record<string, unknown>) {
+    await this.request("/meterline_" + table + "?" + new URLSearchParams(filter), {
+      method: "PATCH", body: JSON.stringify(body),
+    });
+  }
+
+  private toPricing(row: PricingRow): ActivePricing {
+    return { version: row.version, checkedAt: row.checked_at, prices: allPrices(row.prices) };
+  }
+
+  async getActivePricing() {
+    const [row] = await this.rows<PricingRow>("pricing_checks", {
+      select: "version,checked_at,prices", prices: "not.is.null", order: "version.desc", limit: "1",
+    });
+    return row ? this.toPricing(row) : baselinePricing;
+  }
+
+  async hasPricingCheck(day: string) {
+    const rows = await this.rows<PricingRow>("pricing_checks", { select: "version", day: "eq." + day, limit: "1" });
+    return rows.length > 0;
+  }
+
+  async acceptPricing(startedAt: string, checkedAt: string, checks: Awaited<ReturnType<typeof checkOfficialPrices>>["checks"],
+    prices: ActivePricing["prices"], changes: ReturnType<typeof priceChanges>) {
+    await this.rpc("accept_pricing", {
+      p_day: startedAt.slice(0, 10), p_checked_at: checkedAt, p_checks: checks,
+      p_prices: Object.keys(changes).length ? prices : null, p_changes: changes,
+    });
+  }
+
+  async pendingPricing() {
+    const [row] = await this.rows<PricingRow>("pricing_checks", {
+      prices: "not.is.null", processed_at: "is.null", order: "version.asc", limit: "1",
+    });
+    return row ? { pricing: this.toPricing(row), changes: row.changes } : null;
+  }
+
+  async legacyReports() {
+    const rows = await this.rows<ReportRow>("reports", {
+      select: "id,schema_version,catalog_checked,calculated_at,workloads,report,pricing_version",
+      price_dependencies: "is.null", order: "id.asc", limit: "20",
+    });
+    return rows.map((row) => this.toSnapshot(row));
+  }
+
+  async indexLegacyReport(snapshot: PublicReportSnapshot) {
+    await this.update("reports", { id: "eq." + snapshot.reportId, price_dependencies: "is.null" },
+      { price_dependencies: reportPriceDependencies(snapshot) });
+  }
+
+  async affectedReports(version: number, keys: string[]) {
+    const rows = await this.rows<ReportRow & {
+      meterline_report_leads: { price_alert: LeadFields["priceAlert"]; price_drop_alert: boolean } | null;
+    }>("reports", {
+      select: "id,schema_version,catalog_checked,calculated_at,workloads,report,pricing_version,meterline_report_leads(price_alert,price_drop_alert)",
+      pricing_version: "lt." + version,
+      price_dependencies: "ov.{" + keys.map((key) => JSON.stringify(key)).join(",") + "}",
+      order: "id.asc", limit: "20",
+    });
+    return rows.map((row) => ({ snapshot: this.toSnapshot(row), lead: row.meterline_report_leads }));
+  }
+
+  async refreshReport(snapshot: PublicReportSnapshot, previousVersion: number, alert: AlertDetails | null) {
+    return this.rpc<boolean>("refresh_priced_report", {
+      p_snapshot: snapshot, p_previous_version: previousVersion,
+      p_dependencies: reportPriceDependencies(snapshot), p_alert: alert,
+    });
+  }
+
+  async markPricingProcessed(version: number, now: string) {
+    await this.update("pricing_checks", { version: "eq." + version }, { processed_at: now });
+  }
+
+  async pendingAlerts(startedAt: string) {
+    return this.rows<PriceAlertRow>("price_alerts", {
+      select: "report_id,pricing_version,details,state,first_attempt_at,provider,meterline_report_leads!inner(email)",
+      state: "in.(pending,sending)", order: "attempted_at.asc.nullsfirst,pricing_version.asc,report_id.asc", limit: "20",
+      or: "(attempted_at.is.null,attempted_at.lt." + startedAt + ")",
+    });
+  }
+
+  async updateAlert(row: PriceAlertRow, update: Partial<Pick<PriceAlertRow, "provider" | "state" | "first_attempt_at">> &
+    { attempted_at?: string; sent_at?: string }) {
+    await this.update("price_alerts", {
+      report_id: "eq." + row.report_id, pricing_version: "eq." + row.pricing_version,
+    }, update);
+  }
+
   private toSnapshot(row: ReportRow) {
     return publicReportSnapshotSchema.parse({
       reportId: row.id,
       schemaVersion: row.schema_version,
       catalogChecked: row.catalog_checked,
+      ...(row.pricing_version === undefined ? {} : { pricingVersion: row.pricing_version }),
       calculatedAt: row.calculated_at,
       workloads: row.workloads,
       report: row.report,
@@ -386,6 +520,16 @@ class CompositeServerStore implements ServerStore {
   updateReportEmailStatus(reportId: string, status: "sent" | "failed") { return this.reports.updateReportEmailStatus(reportId, status); }
 }
 
+export function getPricingStores() {
+  if (getStoreConfigurationStatus().developmentMemory) return null;
+  const redisUrl = process.env.METERLINE_REDIS_REST_URL?.trim();
+  const redisToken = process.env.METERLINE_REDIS_REST_TOKEN?.trim();
+  const supabaseUrl = process.env.METERLINE_SUPABASE_URL?.trim();
+  const supabaseKey = process.env.METERLINE_SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!process.env.CRON_SECRET || !redisUrl || !redisToken || !supabaseUrl || !supabaseKey) return null;
+  return { redis: new UpstashRestStore(redisUrl, redisToken), reports: new SupabaseReportStore(supabaseUrl, supabaseKey) };
+}
+
 export function getServerStore(): ServerStore {
   const status = getStoreConfigurationStatus();
   if (!status.configured) throw new StoreUnavailable();
@@ -404,10 +548,10 @@ export function getServerStore(): ServerStore {
   // Upstash is the complete default store. Supabase remains optional for
   // deployments that already provisioned the alternate report adapter.
   if (!supabaseUrl || !supabaseKey) return redisStore;
-  return new CompositeServerStore(
-    redisStore,
-    new SupabaseReportStore(supabaseUrl, supabaseKey),
-  );
+  const reports = new SupabaseReportStore(supabaseUrl, supabaseKey);
+  const store: ServerStore = new CompositeServerStore(redisStore, reports);
+  if (process.env.CRON_SECRET) store.getActivePricing = () => reports.getActivePricing();
+  return store;
 }
 
 export function getStoreConfigurationStatus(): StoreConfigurationStatus {

@@ -41,7 +41,7 @@ export type Model = {
 
 export const catalogChecked = "2026-12-17";
 
-const billing = {
+export const billing = {
   openai: {
     pricing: "https://developers.openai.com/api/docs/pricing",
     cache: "https://developers.openai.com/api/docs/guides/prompt-caching",
@@ -182,6 +182,7 @@ export const models = {
 
 export type ModelId = keyof typeof models;
 export const modelIds = Object.keys(models) as ModelId[];
+export type ModelCatalog = Record<ModelId, Model>;
 
 type Evidence = { quality: Quality; summary: string; tradeoff: string; source: string };
 const openaiBenchmarks = "https://openai.com/index/introducing-gpt-5-4-mini-and-nano/";

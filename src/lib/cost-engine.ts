@@ -1,4 +1,4 @@
-import { modelIds, models, qualityEvidence, type ModelId, type Model, type Quality, type Task } from "./model-registry.ts";
+import { modelIds, models, qualityEvidence, type ModelId, type Model, type ModelCatalog, type Quality, type Task } from "./model-registry.ts";
 
 export const taskLabels = {
   chat: "Chat",
@@ -84,20 +84,26 @@ function monthlyFigures(currentMonthly: number, optimizedMonthly: number) {
   };
 }
 
-export function estimateSavings(workload: Workload) {
+export function eligibleCandidates({ task, quality, inputTokens, outputTokens }: Workload) {
+  return modelIds.flatMap((id) => {
+    const evidence = qualityEvidence[id]?.[task];
+    if (!evidence || qualityRank[evidence.quality] < qualityRank[quality] || tokenProblem(models[id], inputTokens, outputTokens)) return [];
+    return [{ id, evidence }];
+  });
+}
+
+export function estimateSavings(workload: Workload, catalog: ModelCatalog = models) {
   validate(workload);
   const { inputTokens, outputTokens, requests, task, quality } = workload;
   const input = requests * inputTokens / 1_000_000;
   const output = requests * outputTokens / 1_000_000;
   const standardCost = (m: Model) => input * m.input + output * m.output;
-  const currentModel = models[workload.currentModel];
+  const currentModel = catalog[workload.currentModel];
   const currentMonthly = standardCost(currentModel);
   const notices: string[] = [];
-  const candidates = modelIds.flatMap((id) => {
-    const model = models[id];
-    const evidence = qualityEvidence[id]?.[task];
-    if (!evidence || qualityRank[evidence.quality] < qualityRank[quality] || tokenProblem(model, inputTokens, outputTokens)) return [];
-    return [{ id, model, evidence, monthly: standardCost(model) }];
+  const candidates = eligibleCandidates(workload).map(({ id, evidence }) => {
+    const model = catalog[id];
+    return { id, model, evidence, monthly: standardCost(model) };
   }).sort((a, b) => a.monthly - b.monthly || a.id.localeCompare(b.id, "en"));
 
   let selectedId = workload.currentModel;
@@ -111,7 +117,7 @@ export function estimateSavings(workload: Workload) {
     selectedId = workload.comparisonModelId!;
   }
 
-  const comparisonModel = models[selectedId];
+  const comparisonModel = catalog[selectedId];
   const primaryMonthly = standardCost(comparisonModel);
   const modelSavings = currentMonthly - primaryMonthly;
   const selectedEvidence = qualityEvidence[selectedId]?.[task];
@@ -187,8 +193,8 @@ export function estimateSavings(workload: Workload) {
   };
 }
 
-export function estimateReport(workloads: Workload[]) {
-  const lines = workloads.map(estimateSavings);
+export function estimateReport(workloads: Workload[], catalog: ModelCatalog = models) {
+  const lines = workloads.map((workload) => estimateSavings(workload, catalog));
   return {
     ...monthlyFigures(
       lines.reduce((sum, line) => sum + line.currentMonthly, 0),

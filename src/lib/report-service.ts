@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { estimateReport, type Workload } from "./cost-engine.ts";
-import { catalogChecked, modelIds, models, type ModelId } from "./model-registry.ts";
+import { modelIds, type Model, type ModelCatalog, type ModelId } from "./model-registry.ts";
+import { baselinePricing, pricedCatalog, type ActivePricing } from "./pricing.ts";
 import { reportOutcome } from "./report-outcome.ts";
 import {
   leadFieldsSchema,
@@ -14,6 +15,7 @@ import {
 import {
   getReportRetentionSeconds,
   getServerStore,
+  StoreUnavailable,
   type ServerStore,
 } from "./server-store.ts";
 
@@ -43,13 +45,13 @@ function publicModel(model: {
   };
 }
 
-function modelId(model: (typeof models)[ModelId]): ModelId {
-  const id = modelIds.find((candidate) => models[candidate] === model);
+function modelId(model: Model, catalog: ModelCatalog): ModelId {
+  const id = modelIds.find((candidate) => catalog[candidate] === model);
   if (!id) throw new Error("Catalog model identity is unavailable.");
   return id;
 }
 
-function publicReport(report: ReturnType<typeof estimateReport>): PublicReport {
+function publicReport(report: ReturnType<typeof estimateReport>, catalog: ModelCatalog): PublicReport {
   return {
     currentMonthly: report.currentMonthly,
     optimizedMonthly: report.optimizedMonthly,
@@ -58,13 +60,13 @@ function publicReport(report: ReturnType<typeof estimateReport>): PublicReport {
     optimizedAnnual: report.optimizedAnnual,
     annualSavings: report.annualSavings,
     lines: report.lines.map((line) => ({
-      currentModel: publicModel({ id: modelId(line.currentModel), ...line.currentModel }),
-      comparisonModel: publicModel({ id: modelId(line.comparisonModel), ...line.comparisonModel }),
+      currentModel: publicModel({ id: modelId(line.currentModel, catalog), ...line.currentModel }),
+      comparisonModel: publicModel({ id: modelId(line.comparisonModel, catalog), ...line.comparisonModel }),
       comparisonMode: line.comparisonMode,
       primaryMonthly: line.primaryMonthly,
       ...(line.selectedEvidence ? { selectedEvidence: line.selectedEvidence } : {}),
       ...(line.routingModel
-        ? { routingModel: publicModel({ id: modelId(line.routingModel), ...line.routingModel }) }
+        ? { routingModel: publicModel({ id: modelId(line.routingModel, catalog), ...line.routingModel }) }
         : {}),
       candidates: line.candidates.map(({ id, model, monthly, evidence }) => ({
         model: publicModel({ id, ...model }),
@@ -95,16 +97,19 @@ export function buildReportSnapshot(
   workloads: unknown,
   reportId = createReportId(),
   calculatedAt = new Date(),
+  pricing?: ActivePricing,
 ): PublicReportSnapshot {
   const validatedWorkloads = reportWorkloadsSchema.parse(workloads);
-  const report = estimateReport(validatedWorkloads as Workload[]);
+  const catalog = pricedCatalog(pricing?.prices);
+  const report = estimateReport(validatedWorkloads as Workload[], catalog);
   return publicReportSnapshotSchema.parse({
     reportId,
     schemaVersion: REPORT_SCHEMA_VERSION,
-    catalogChecked,
+    catalogChecked: (pricing ?? baselinePricing).checkedAt.slice(0, 10),
+    ...(pricing ? { pricingVersion: pricing.version } : {}),
     calculatedAt: calculatedAt.toISOString(),
     workloads: validatedWorkloads,
-    report: publicReport(report),
+    report: publicReport(report, catalog),
   });
 }
 
@@ -123,18 +128,23 @@ export async function saveReportSnapshot(
     throw new Error("Invalid report idempotency key.");
   }
   const validatedLead = leadFieldsSchema.parse(lead ?? {});
-  const snapshot = buildReportSnapshot(
-    workloads,
-    dependencies.reportId,
-    dependencies.calculatedAt,
-  );
   const store = dependencies.store ?? getServerStore();
-  return store.putReportSnapshot(
-    snapshot,
-    { ...validatedLead, priceDropAlert: validatedLead.priceDropAlert === true && reportOutcome(snapshot.report.monthlySavings) === "price-drop" },
-    idempotencyKey,
-    dependencies.retentionSeconds ?? getReportRetentionSeconds(),
-  );
+  if (validatedLead.priceAlert?.enabled && !store.getActivePricing) throw new StoreUnavailable();
+  const save = async () => {
+    const snapshot = buildReportSnapshot(workloads, dependencies.reportId, dependencies.calculatedAt, await store.getActivePricing?.());
+    return store.putReportSnapshot(
+      snapshot,
+      { ...validatedLead, priceDropAlert: validatedLead.priceDropAlert === true && reportOutcome(snapshot.report.monthlySavings) === "price-drop" },
+      idempotencyKey,
+      dependencies.retentionSeconds ?? getReportRetentionSeconds(),
+    );
+  };
+  try {
+    return await save();
+  } catch (error) {
+    if (!(error instanceof StoreUnavailable) || error.diagnostics?.code !== "40001") throw error;
+    return save();
+  }
 }
 
 export async function readReportSnapshot(

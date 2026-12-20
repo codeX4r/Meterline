@@ -2,7 +2,8 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { estimateReport, qualityTierLabels, type Workload } from "@/lib/cost-engine";
-import { catalogChecked, providers } from "@/lib/model-registry";
+import { providers } from "@/lib/model-registry";
+import { absoluteThresholds, defaultPriceAlert, percentageThresholds } from "@/lib/price-alert-preference";
 import { leadFieldsSchema, type LeadFields } from "@/lib/report-schema";
 import { reportOutcome } from "@/lib/report-outcome";
 import { Button } from "@/components/ui/button";
@@ -169,17 +170,31 @@ function PriceLinks({ line }: { line: Line }) {
   );
 }
 
-export default function SavingsReport({ report, workloads }: { report: Report; workloads: Workload[] }) {
+export default function SavingsReport({ report, workloads, pricingDate, alertsAvailable, alertsPreview }: {
+  report: Report; workloads: Workload[]; pricingDate: string; alertsAvailable: boolean; alertsPreview: boolean;
+}) {
   const [lead, setLead] = useState<LeadFields>({ email: "" });
   const [saveState, setSaveState] = useState<"idle" | "saving" | "success" | "error">("idle");
   const [saveError, setSaveError] = useState("");
   const [publicUrl, setPublicUrl] = useState("");
   const idempotencyKey = useRef({ payload: "", key: "" });
   const outcome = reportOutcome(report.monthlySavings);
+  const preference = lead.priceAlert?.enabled ? lead.priceAlert : null;
+  const legacySignup = !alertsAvailable && outcome === "price-drop";
+
+  function changePreference(priceAlert: LeadFields["priceAlert"]) {
+    setLead({ ...lead, priceAlert });
+    setSaveState("idle");
+  }
 
   async function saveAndShare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const validatedLead = leadFieldsSchema.safeParse(lead);
+    if (alertsPreview) return;
+    const validatedLead = leadFieldsSchema.safeParse({
+      ...lead,
+      priceAlert: alertsAvailable ? lead.priceAlert : undefined,
+      priceDropAlert: legacySignup ? lead.priceDropAlert : undefined,
+    });
     if (!validatedLead.success) {
       setSaveError("Enter a valid email address to save your report.");
       setSaveState("error");
@@ -347,7 +362,7 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
         </section>
       ))}
       <p className="mt-4 text-xs text-slate-600">
-        Pricing catalog checked {catalogChecked}. Displayed values are rounded
+        Pricing catalog checked {pricingDate}. Displayed values are rounded
         to cents after calculation.
       </p>
       <section className="mt-6 rounded-lg border border-primary/25 bg-accent/40 p-4 sm:p-5" aria-labelledby="save-report-title">
@@ -368,12 +383,6 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
               className="control mt-1"
             />
           </label>
-          {outcome === "price-drop" && (
-            <label className="flex items-start gap-3 text-sm font-medium sm:col-span-2">
-              <input type="checkbox" className="mt-1 size-4 accent-primary" checked={lead.priceDropAlert === true} onChange={(event) => { setLead({ ...lead, priceDropAlert: event.target.checked }); setSaveState("idle"); }} />
-              <span>Tell me when prices drop for my stack <span className="block font-normal text-muted-foreground">We’ll save this request with your email and workload details. Price monitoring is not active yet.</span></span>
-            </label>
-          )}
           <label className="text-sm font-medium">
             Company (private)
             <input
@@ -409,9 +418,85 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
               <option value="prefer-not-to-say">Prefer not to say</option>
             </select>
           </label>
+          {legacySignup && (
+            <label className="flex min-h-11 items-center gap-2 text-sm font-medium sm:col-span-2">
+              <input type="checkbox" className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                checked={lead.priceDropAlert === true}
+                onChange={(event) => { setLead({ ...lead, priceDropAlert: event.target.checked }); setSaveState("idle"); }} />
+              <span>Tell me when prices drop for my stack <span className="block font-normal text-muted-foreground">Price monitoring is currently unavailable. You can still save your request.</span></span>
+            </label>
+          )}
+          {alertsAvailable && (
+            <fieldset disabled={saveState === "saving"} className="min-w-0 rounded-xl border border-border bg-background px-3 py-2 sm:col-span-2">
+              <legend className="px-1 text-sm font-semibold">Price alerts</legend>
+              {alertsPreview && <p className="text-xs text-muted-foreground">Local preview. Report saving and email are disabled.</p>}
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  checked={!!preference}
+                  onChange={(event) => changePreference(event.target.checked ? defaultPriceAlert : { enabled: false })}
+                />
+                {outcome === "price-drop" ? "Tell me when prices drop for my stack" : "Notify me when prices change for my stack"}
+              </label>
+              {preference && (
+                <>
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.65fr)]">
+                    <label className="min-w-0 text-sm font-medium">
+                      Alert me when
+                      <select
+                        className="control mt-1"
+                        value={preference.type}
+                        onChange={(event) => changePreference(event.target.value === "percentage"
+                          ? { ...preference, type: "percentage", threshold: 10 }
+                          : { ...preference, type: "absolute", threshold: 50 })}
+                      >
+                        <option value="absolute">Monthly savings change ($)</option>
+                        <option value="percentage">Savings change (%)</option>
+                      </select>
+                    </label>
+                    <label className="min-w-0 text-sm font-medium">
+                      Threshold
+                      <select
+                        className="control mt-1"
+                        value={preference.threshold}
+                        aria-describedby={preference.type === "percentage" ? "price-alert-percent-note" : undefined}
+                        onChange={(event) => {
+                          const value = Number(event.target.value);
+                          if (preference.type === "absolute") {
+                            const threshold = absoluteThresholds.find((preset) => preset === value);
+                            if (threshold !== undefined) changePreference({ ...preference, threshold });
+                          } else {
+                            const threshold = percentageThresholds.find((preset) => preset === value);
+                            if (threshold !== undefined) changePreference({ ...preference, threshold });
+                          }
+                        }}
+                      >
+                        {preference.type === "absolute"
+                          ? absoluteThresholds.map((value) => <option key={value} value={value}>${"$"}{value}/month</option>)
+                          : percentageThresholds.map((value) => <option key={value} value={value}>{value}%</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  {preference.type === "percentage" && (
+                    <p id="price-alert-percent-note" className="mt-2 text-xs text-muted-foreground">Percentage thresholds apply when previous monthly savings are above $0.</p>
+                  )}
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      checked={preference.notifyOnRecommendationChange}
+                      onChange={(event) => changePreference({ ...preference, notifyOnRecommendationChange: event.target.checked })}
+                    />
+                    Always notify me if the recommended model changes
+                  </label>
+                </>
+              )}
+            </fieldset>
+          )}
           <div className="flex min-w-0 flex-wrap items-center gap-3 sm:col-span-2">
-            <Button type="submit" className="min-h-11" disabled={saveState === "saving"}>
-              {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved" : outcome === "price-drop" && lead.priceDropAlert ? "Save report and sign up" : "Save and share report"}
+            <Button type="submit" className="min-h-11" disabled={alertsPreview || saveState === "saving"}>
+              {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved" : (alertsAvailable && preference) || (legacySignup && lead.priceDropAlert) ? "Save report and sign up" : "Save and share report"}
             </Button>
             {saveState === "error" && (
               <span role="alert" className="min-w-0 flex-1 text-sm text-rose-800">{saveError}</span>
@@ -422,7 +507,7 @@ export default function SavingsReport({ report, workloads }: { report: Report; w
               </a>
             )}
           </div>
-          {saveState === "success" && <p role="status" aria-live="polite" className="text-sm text-emerald-800 sm:col-span-2">{outcome === "price-drop" && lead.priceDropAlert ? "Price-drop request and report saved. " : "Report saved. "}The link contains modeled results only.</p>}
+          {saveState === "success" && <p role="status" aria-live="polite" className="text-sm text-emerald-800 sm:col-span-2">{alertsAvailable && preference ? "Report saved with price alerts enabled. " : legacySignup && lead.priceDropAlert ? "Price-drop request and report saved. " : "Report saved. "}The link contains modeled results only.</p>}
         </form>
       </section>
     </section>
