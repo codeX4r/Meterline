@@ -92,9 +92,7 @@ No Markdown. No explanations. JSON only.
 
 ## User message
 
-The server sends `JSON.stringify({ description, supportedModelIds: modelIds })`
-as the user message. The two IDs below are an illustrative subset; the live
-message contains the current full model allowlist.
+The server sends `JSON.stringify({ description, supportedModelIds: modelIds })` as the user message. The two IDs below are an illustrative subset; the live message contains the current full model allowlist.
 
 ```json
 {
@@ -129,15 +127,7 @@ The provider must return one JSON object with `workloads` containing at most ten
 }
 ```
 
-The system prompt tells the provider to use `0` for missing numeric fields and
-omit those placeholders from `inferredFields`; unknown non-numeric fields use
-`null`. The current Zod response schema also accepts `null` for numeric fields,
-which is more permissive than that prompt. Missing values require user review;
-the LLM never calculates spend. The validator checks model IDs, extra
-properties, ranges, token limits, and JSON shape before calculation, but two
-invalid-output rejection tests currently fail. An explicit model ID requests a
-manual comparison; `"keep-current"` retains the current model; null or
-`"auto"` requests the deterministic automatic recommendation.
+The system prompt tells the provider to use `0` for missing numeric fields and omit those placeholders from `inferredFields`; unknown non-numeric fields use `null`. The current Zod response schema also accepts `null` for numeric fields, which is more permissive than that prompt. Missing values require user review; the LLM never calculates spend. The validator checks model IDs, extra properties, ranges, token limits, and JSON shape before calculation, but two invalid-output rejection tests currently fail. An explicit model ID requests a manual comparison; `"keep-current"` retains the current model; null or `"auto"` requests the deterministic automatic recommendation.
 
 ## Operational contract
 
@@ -153,8 +143,4 @@ manual comparison; `"keep-current"` retains the current model; null or
 
 There is no provider key in tests or CI. Tests inject a mocked `fetch` function at the service boundary.
 
-The prompt and schema above document the intended structured exchange. In the
-latest local `npm test` run, three intake-service cases failed, including two
-invalid-output rejection checks. Resolve those failures before claiming the
-provider-output boundary is fully verified; no live provider experiment is
-recorded here.
+The prompt and schema above document the intended structured exchange. In the latest local `npm test` run, three intake-service cases failed, including two invalid-output rejection checks. Resolve those failures before claiming the provider-output boundary is fully verified; no live provider experiment is recorded here.

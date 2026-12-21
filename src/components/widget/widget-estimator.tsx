@@ -63,7 +63,7 @@ export default function WidgetEstimator({ compact = false }: { compact?: boolean
     return `/?${params}`;
   }, [input]);
 
-  const embedCode = `<iframe src="${embedOrigin}/widget/embed" loading="lazy" title="Meterline savings estimator" style="width:100%;min-height:620px;border:0"></iframe>`;
+  const embedCode = `<script src="${embedOrigin}/widget.js" data-meterline-widget data-height="620"></script>`;
 
   async function copyCode() {
     await navigator.clipboard.writeText(embedCode);
@@ -112,7 +112,7 @@ export default function WidgetEstimator({ compact = false }: { compact?: boolean
         <p>Complete task type, quality, and pricing options in the full analyzer.</p>
       </div>}
       {compact && <div className="widget-handoff"><a className="action action-primary" href={handoff}>Run full Meterline analysis <ArrowRight size={16} aria-hidden="true" /></a></div>}
-      {!compact && <div className="widget-embed-code"><div><h2>Embed code</h2><p>Add this lightweight estimator to a blog, docs page, or product.</p></div><code>{embedCode}</code><Button type="button" variant="outline" onClick={copyCode}>{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copied ? "Copied" : "Copy embed code"}</Button><p className="widget-privacy">No login. No AI calls. No stored workload data.</p></div>}
+      {!compact && <div className="widget-embed-code"><div><h2>Embed code</h2><p>Add this lightweight estimator to a blog, docs page, or product. The script loads the isolated Meterline iframe for you.</p></div><code suppressHydrationWarning>{embedCode}</code><Button type="button" variant="outline" onClick={copyCode}>{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copied ? "Copied" : "Copy embed code"}</Button><p className="widget-privacy">Optional: add <code>data-target=&quot;your-container-id&quot;</code> to mount into a specific element. Supported sizing attributes are <code>data-height</code> (240–1400px) and <code>data-width</code> (px or %).</p><p className="widget-privacy">No login. No AI calls. No stored workload data.</p></div>}
     </section>
   );
 }
