@@ -11,25 +11,81 @@ type Props = { params: Promise<{ reportId: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { reportId } = await params;
+
   let snapshot;
+
   try {
     snapshot = await readReportSnapshot(reportId);
   } catch {
-    return { title: "Report unavailable | Meterline" };
+    return {
+      title: "Report unavailable | Meterline",
+    };
   }
-  if (!snapshot) return { title: "Report not found | Meterline" };
-  const image = `/reports/${encodeURIComponent(reportId)}/opengraph-image`;
-  const origin = publicOrigin();
+
+  if (!snapshot) {
+    return {
+      title: "Report not found | Meterline",
+    };
+  }
+
+  const origin =
+    publicOrigin() ??
+    "https://meterline.parthranjanpandey.dev";
+
+  const encodedId = encodeURIComponent(reportId);
+
+  const reportUrl =
+    `${origin}/reports/${encodedId}`;
+
+  const imageUrl =
+    `${origin}/reports/${encodedId}/opengraph-image`;
+
+  const title = "LLM savings report | Meterline";
+  const description =
+    "A read-only Meterline LLM savings report.";
+
   return {
-    ...(origin ? { metadataBase: new URL(origin) } : {}),
-    title: "LLM savings report | Meterline",
-    description: "A read-only Meterline LLM savings report.",
-    openGraph: {
-      title: "LLM savings report | Meterline",
-      description: "A read-only Meterline LLM savings report.",
-      images: [image],
+    metadataBase: new URL(origin),
+
+    title,
+    description,
+
+    alternates: {
+      canonical: reportUrl,
     },
-    twitter: { card: "summary_large_image", images: [image] },
+
+    openGraph: {
+      title,
+      description,
+      url: reportUrl,
+      siteName: "Meterline",
+      type: "website",
+
+      images: [
+        {
+          url: imageUrl,
+          secureUrl: imageUrl,
+          width: 1200,
+          height: 630,
+          type: "image/png",
+          alt: "Meterline LLM savings report",
+        },
+      ],
+    },
+
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [
+        {
+          url: imageUrl,
+          width: 1200,
+          height: 630,
+          alt: "Meterline LLM savings report",
+        },
+      ],
+    },
   };
 }
 
