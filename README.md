@@ -101,4 +101,4 @@ Resend before using a production domain.
 
 
 - Live URL: https://meterline.parthranjanpandey.dev/
-- Demo video:
+- Demo video: https://drive.google.com/drive/folders/1ijokhc1vmUqd01oyYZWJKcfI2XeqtmXn?usp=sharing
