@@ -2,6 +2,8 @@
 
 MeterLine helps developers and engineering leads estimate LLM API spend and compare model prices, batching, caching, and routing before changing their stack.
 
+https://github.com/user-attachments/assets/0e5a5e51-02c1-41cd-9fbe-efea8158d052
+
 ## ScreenShots
 ![Screenshot](./Projectscreenshots/Screenshot%202026-12-21%20222329.png)
 ![Screenshot](./Projectscreenshots/Screenshot%202026-12-21%20222237.png)
