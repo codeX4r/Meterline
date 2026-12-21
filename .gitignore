@@ -45,3 +45,6 @@ next-env.d.ts
 AGENTS.md
 debug.log
 IMPLEMENTATION_AUDIT.md
+
+.vercel
+.env*

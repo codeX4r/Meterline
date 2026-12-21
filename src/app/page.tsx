@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import {
   ArrowDown,
   ArrowUpRight,
@@ -11,7 +10,8 @@ import {
 } from "lucide-react";
 import Navbar, { Brand } from "@/components/landing/navbar";
 import Hero from "@/components/landing/hero";
-import WorkloadAnalyzer from "@/components/landing/workload-analyzer";
+import WorkloadAnalyzerLazy from "@/components/landing/workload-analyzer-lazy";
+import ScrollRuntimeLazy from "@/components/landing/scroll-runtime-lazy";
 import { providers } from "@/lib/model-registry";
 
 const steps = [
@@ -57,6 +57,7 @@ const questions = [
 export default function Home() {
   return (
     <>
+      <ScrollRuntimeLazy />
       <a href="#analyzer" className="skip-link">
         Skip to the analyzer
       </a>
@@ -125,23 +126,7 @@ export default function Home() {
                 <span>Your draft stays in this browser.</span>
               </div>
             </div>
-            <Suspense
-              fallback={
-                <div
-                  className="workbench-panel workspace-placeholder"
-                  role="status"
-                >
-                  <p>Loading workload editor…</p>
-                  <div aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                  </div>
-                </div>
-              }
-            >
-              <WorkloadAnalyzer />
-            </Suspense>
+            <WorkloadAnalyzerLazy />
           </div>
         </section>
 

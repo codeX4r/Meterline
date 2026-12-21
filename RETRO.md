@@ -14,7 +14,11 @@ Candidate from the implementation record. The engine briefly used an .mts source
 
 ## 3. Intake prompt evolution
 
-No before/after provider transcript is committed. The current intake tests cover schema rejection and inferred-field behavior, but three of the 84 Node tests fail locally in the latest run. Capture one real test input, its early output, the failure, the exact prompt or schema change, and the rerun result before completing this answer. [Prompt and evaluation cases](PROMPTS.md)
+Changed the prompt thrice
+first prompt was not provinding answer in required schema by backend
+second prompt was not giving inferred fields array - which denotes the values extracted by AI in workload and giving null values which caused problem , changed minimum value to be given is 0  not null .
+third prompt suits the best
+[Prompt and evaluation cases](PROMPTS.md)
 
 ## 4. AI coding tool use
 
@@ -22,4 +26,8 @@ Codex helped audit the brief against the repository, check published API prices,
 
 ## 5. Self-ratings
 
-Record the author's ratings from 1 to 10 for discipline, code quality, design sense, problem-solving, and product thinking. Give one sentence of reasoning for each rating using specific evidence from the completed assignment.
+I would rate myself 7/10 on discipline-
+code quality - thats what keep improving as we work professionally
+ design sense - i used credex based colors and gave preference to mininimal and simple UI.
+ problem-solving - i solved the problem by comparing models.
+ product thinking - i added  the model comparison mode.

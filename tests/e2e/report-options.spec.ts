@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+test.use({ timezoneId: "Pacific/Honolulu" });
+
 const workload = {
   currentModel: "gpt-5.4", comparisonMode: "auto", requests: 22_000,
   inputTokens: 4_000, outputTokens: 1_000, task: "extraction", quality: "economy",
@@ -31,6 +33,10 @@ test("live report shows the same ranked extraction options before saving", async
 });
 
 test("saved public report shows ranked options, caveats, costs, quality and sources", async ({ page, request }) => {
+  const hydrationErrors: string[] = [];
+  page.on("pageerror", (error) => {
+    if (/hydration|Minified React error #418/i.test(error.message)) hydrationErrors.push(error.message);
+  });
   const response = await request.post("/api/reports", { headers: { "x-forwarded-for": `2001:db8::${crypto.randomUUID()}` }, data: {
     workloads: [workload], lead: { email: "private@example.com", company: "Private Co" },
     idempotencyKey: crypto.randomUUID().replaceAll("-", ""),
@@ -64,6 +70,7 @@ test("saved public report shows ranked options, caveats, costs, quality and sour
   await expect(page.locator(".workload-card-header")).toContainText("GPT-5.4 → Claude Haiku 5.5");
   await expect(page.locator("body")).not.toContainText("private@example.com");
   await expect(page.locator("body")).not.toContainText("Private Co");
+  expect(hydrationErrors).toEqual([]);
 });
 
 test("public report keeps the no-alternative message", async ({ page, request }) => {
