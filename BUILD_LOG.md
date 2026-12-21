@@ -34,9 +34,17 @@
 ## Day 5 – 2026-12-20
 
 **Hours worked:** 5
-**Shipped today:** Six product commits were made. `29d6f70` added price-drop alert outcomes, schema and storage support, a Supabase migration, and related tests. `e8104c8` corrected inferred-marker visibility and updated the review-confirmation flow tests. `a71553b` adjusted the intake timeout and system prompt, normalized endpoint URLs, and expanded intake tests. `554703f` introduced comparison modes for workload estimation, added workload drafts, updated report handling and UI, and expanded service, route, email, cost, and end-to-end coverage. `19a5ee4` normalized provider models and tightened workload input validation. `93974c9` added CSV usage import, a sample CSV, new workload-intake methods, and CSV parser tests. Improved Workload UI.
+**Shipped today:** Seven commits were made. `29d6f70` added price-drop alert outcomes, schema and storage support, a Supabase migration, and related tests. `e8104c8` corrected inferred-marker visibility and updated the review-confirmation flow tests. `a71553b` adjusted the intake timeout and system prompt, normalized endpoint URLs, and expanded intake tests. `554703f` introduced comparison modes for workload estimation, added workload drafts, updated report handling and UI, and expanded service, route, email, cost, and end-to-end coverage. `19a5ee4` normalized provider models and tightened workload input validation. `93974c9` added CSV usage import, a sample CSV, new workload-intake methods, and CSV parser tests. `a45158e` added the project's foundational documentation and deliverable files.
 **Learned:** Workload estimation now has distinct comparison and draft states, so provider normalization and input validation must happen before cost calculation; imported CSV usage needs its own parser validation separate from interactive intake.
 **Stuck on:** Bonus feature for spot check , aws bedrock is not allowing to use models due to new account.
 **Tomorrow:** check aws bedrock allows to use models implement live spot check .
+
+## Day 6 – 2026-12-21
+
+**Hours worked:** 4
+**Shipped today:** Nine commits were made. `6e5496a` implemented the pricing alert system, official pricing retrieval, scheduled pricing checks, alert emails, and related report and cost-engine support. `6127657` added the embeddable widget estimator with input validation and browser coverage. `1a2a6a2` added provider icons and dynamic widget embed code. `42f9fa6` fixed widget embedding by loading the script directly and resizing the host dynamically. `9709293` hardened workload analysis and intake, tightened cost controls and request limits, improved report and email routes, and expanded unit and end-to-end tests. `bbb88cd` removed outdated planning documents from the tracked project direction. `30248e0` corrected currency formatting for savings threshold options. `8a79f79` improved report metadata generation, error handling, and Open Graph support. `7970084` moved the deliverable documents to the repository root, added prompt and test material, and introduced lazy-loaded landing components.
+**Learned:** Pricing alerts need official-source checks, scheduled execution, and explicit email handling; an embeddable estimator needs a small host script with dynamic resizing and validation; public reports need metadata and Open Graph generation to fail safely when report data is unavailable.
+**Stuck on:** No code-level blocker is recorded in the 21 Dec commits. Live verification of the pricing cron, external pricing sources, alert email delivery, and the widget on a third-party host is not recorded.
+**Tomorrow:** LAST DAY
 
 

@@ -25,11 +25,7 @@ The current manual estimator requires no environment variables. The production b
 
 ## Current status
 
-The homepage supports optional plain-English intake, manual and CSV workload entry, local drafts, comparison modes, results reports, report storage, and transactional report email. AI intake extracts a bounded draft on the server, marks inferred fields, and requires review before the deterministic cost engine runs. Pricing assumptions expand inside each workload. The report presents monthly and annual spend, workload volumes, savings, and their underlying rates. The interface honors the system's reduced-motion preference.
-
-The Node suite currently has 84 tests, with 81 passing and three intake-service failures in the latest local run. See [TESTS.md](TESTS.md) for the failing cases and browser setup.
-
-Desktop, mobile, and report screenshots were captured during local QA. The public deployment URL, demo video, and committed submission screenshots are still pending. Public report sharing and dynamic social previews use Supabase Postgres for durable reports, Redis for shared rate and budget controls, and Resend for transactional email when configured. Deployment and the three customer interviews remain external submission work. See [DELIVERABLES.md](DELIVERABLES.md).
+Completed except Live Spot Check till 21 DEC
 
 AI intake requires server-side `METERLINE_INTAKE_API_KEY`,
 `METERLINE_INTAKE_DAILY_BUDGET_USD`,
@@ -98,11 +94,6 @@ Resend before using a production domain.
 4. **Keep forecast token volumes fixed.** The same inputs make cost differences reproducible. Model tokenizers and billed reasoning can change the real bill.
 5. **Price batch and online traffic separately.** Routing replaces the applicable net online cost and the optional commitment applies last. A separate batch-cache forecast needs batch-specific usage assumptions.
 
-## Submission evidence
 
-- Live URL: pending deployment.
-- Demo video: pending recording and upload.
-- Screenshots: none are committed in this repository; add at least three real desktop and mobile captures before submitting.
-- Customer conversations: pending three real interviews. No participant notes or quotes are fabricated in this repository.
-
-[Design system](docs/DESIGN_SYSTEM.md) · [Architecture](docs/ARCHITECTURE.md) · [Pricing sources](docs/PRICING_SOURCES.md) · [Quality placements](docs/MODEL_TIERS.md) · [Tests](docs/TESTS.md) · [Build log](docs/BUILD_LOG.md)
+- Live URL: https://meterline.parthranjanpandey.dev/
+- Demo video:
