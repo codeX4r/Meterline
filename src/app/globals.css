@@ -823,6 +823,22 @@ select.control:hover {
 select.control:focus-visible {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2315563e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
+select.control option {
+  padding: 0.6rem 0.75rem;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+}
+select.control option:checked {
+  background: var(--accent);
+  color: var(--foreground);
+  font-weight: 650;
+}
+select.control optgroup {
+  background: var(--card);
+  color: var(--primary);
+  font-weight: 700;
+}
 .control:focus-visible {
   border-color: var(--ring);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 16%, transparent);
@@ -861,7 +877,7 @@ select.control:focus-visible {
 .widget-heading h1 { margin-top: 0.5rem; font-size: clamp(1.7rem, 3.5vw, 2.65rem); line-height: 1.05; letter-spacing: -0.045em; }
 .widget-heading > p:last-child { margin-top: 0.75rem; color: var(--muted-foreground); }
 .widget-task-picker { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.5rem; }
-.widget-task-picker button { min-height: 2.75rem; padding: 0.55rem 1rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--foreground); font: inherit; font-weight: 600; transition: background-color var(--micro), border-color var(--micro), color var(--micro); }
+.widget-task-picker button { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.55rem 1rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--foreground); font: inherit; font-weight: 600; transition: background-color var(--micro), border-color var(--micro), color var(--micro); }
 .widget-task-picker button:hover, .widget-task-picker button:focus-visible { border-color: var(--primary); }
 .widget-task-picker button.is-active { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
 .eyebrow { color: var(--primary); font-size: 0.74rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }

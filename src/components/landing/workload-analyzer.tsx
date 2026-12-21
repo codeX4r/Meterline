@@ -18,6 +18,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ProviderMark } from "@/components/ui/provider-mark";
 import { workloadInputSchema } from "@/lib/report-schema";
 import {
   estimateReport,
@@ -260,6 +261,7 @@ function ModelComparisonSelect({
                           value={item.id}
                           className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-foreground outline-none transition-colors duration-150 data-highlighted:bg-accent data-selected:bg-accent/70 motion-reduce:transition-none"
                         >
+                          <ProviderMark provider={models[item.id].provider} size={17} className="shrink-0 text-primary" />
                           <Combobox.ItemIndicator className="flex size-4 shrink-0 items-center justify-center text-primary">
                             <Check size={14} aria-hidden="true" />
                           </Combobox.ItemIndicator>

@@ -1,19 +1,23 @@
 "use client";
 
-import { useMemo, useState, type ChangeEvent } from "react";
-import { ArrowRight, Check, Copy } from "lucide-react";
+import { useEffect, useMemo, useState, type ChangeEvent, type ComponentType } from "react";
+import { ArrowRight, Check, ChevronDown, Code2, Copy, Database, FileText, Layers3, MessageCircle, type LucideProps } from "lucide-react";
+import { Combobox } from "@base-ui/react/combobox";
 import { Button } from "@/components/ui/button";
+import { ProviderMark } from "@/components/ui/provider-mark";
 import { catalogChecked, modelIds, models, providers } from "@/lib/model-registry";
 import { estimateWidget, widgetInputSchema, widgetTasks, type WidgetInput, type WidgetTask } from "@/lib/widget-estimate";
 
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const groups = Object.entries(providers).map(([provider, label]) => ({
   label,
-  models: modelIds.filter((id) => models[id].provider === provider),
+  value: label,
+  items: modelIds.filter((id) => models[id].provider === provider),
 }));
 
 const initial: WidgetInput = { currentModel: "gpt-6.3-astra", requests: 100_000, inputTokens: 1_000, outputTokens: 500, task: "chat" };
 const taskLabels: Record<WidgetTask, string> = { chat: "Chat", rag: "RAG", summarization: "Summarization", classification: "Classification", code: "Code" };
+const taskIcons: Record<WidgetTask, ComponentType<LucideProps>> = { chat: MessageCircle, rag: Database, summarization: FileText, classification: Layers3, code: Code2 };
 
 export default function WidgetEstimator({ compact = false }: { compact?: boolean }) {
   const [input, setInput] = useState<WidgetInput>(initial);
@@ -21,6 +25,12 @@ export default function WidgetEstimator({ compact = false }: { compact?: boolean
   const [error, setError] = useState("");
   const [result, setResult] = useState<ReturnType<typeof estimateWidget> | null>(null);
   const [copied, setCopied] = useState(false);
+  const [embedOrigin, setEmbedOrigin] = useState("https://YOUR_DOMAIN");
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setEmbedOrigin(window.location.origin));
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   function updateNumber(field: "requests" | "inputTokens" | "outputTokens", event: ChangeEvent<HTMLInputElement>) {
     const value = event.target.value;
@@ -53,7 +63,7 @@ export default function WidgetEstimator({ compact = false }: { compact?: boolean
     return `/?${params}`;
   }, [input]);
 
-  const embedCode = `<iframe src="${typeof window === "undefined" ? "https://YOUR_DOMAIN" : window.location.origin}/widget/embed" loading="lazy" title="Meterline savings estimator" style="width:100%;min-height:620px;border:0"></iframe>`;
+  const embedCode = `<iframe src="${embedOrigin}/widget/embed" loading="lazy" title="Meterline savings estimator" style="width:100%;min-height:620px;border:0"></iframe>`;
 
   async function copyCode() {
     await navigator.clipboard.writeText(embedCode);
@@ -69,13 +79,20 @@ export default function WidgetEstimator({ compact = false }: { compact?: boolean
         <p>Get a quick, private estimate of potential savings.</p>
       </div>
       <div className="widget-task-picker" aria-label="Workload type">
-        {widgetTasks.map((task) => <button key={task} type="button" className={input.task === task ? "is-active" : ""} aria-pressed={input.task === task} onClick={() => { setInput((current) => ({ ...current, task })); setResult(null); }}>{taskLabels[task]}</button>)}
+        {widgetTasks.map((task) => { const Icon = taskIcons[task]; return <button key={task} type="button" className={input.task === task ? "is-active" : ""} aria-pressed={input.task === task} onClick={() => { setInput((current) => ({ ...current, task })); setResult(null); }}><Icon size={18} aria-hidden="true" />{taskLabels[task]}</button>; })}
       </div>
       <div className="widget-fields">
         <label>Current model
-          <select className="control" value={input.currentModel} onChange={(event) => { setInput((current) => ({ ...current, currentModel: event.target.value as WidgetInput["currentModel"] })); setResult(null); }}>
-            {groups.map((group) => <optgroup key={group.label} label={group.label}>{group.models.map((id) => <option key={id} value={id}>{models[id].label}</option>)}</optgroup>)}
-          </select>
+          <Combobox.Root items={groups} value={input.currentModel} onValueChange={(value) => { if (value) { setInput((current) => ({ ...current, currentModel: value as WidgetInput["currentModel"] })); setResult(null); } }} itemToStringLabel={(value: WidgetInput["currentModel"]) => models[value]?.label ?? "Choose a model"} itemToStringValue={(value: WidgetInput["currentModel"]) => value}>
+            <Combobox.InputGroup className="relative mt-1.5">
+              <Combobox.Input aria-label="Current model" className="control mt-0 pr-11" />
+              <Combobox.Trigger aria-label="Open model list" className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground focus-visible:text-foreground"><ChevronDown size={16} aria-hidden="true" /></Combobox.Trigger>
+            </Combobox.InputGroup>
+            <Combobox.Portal><Combobox.Positioner className="z-40 mt-1 w-[var(--anchor-width)]" sideOffset={4}><Combobox.Popup className="max-h-72 overflow-auto rounded-xl border border-border bg-popover p-1.5 text-sm shadow-xl">
+              <Combobox.Empty className="px-2.5 py-3 text-muted-foreground">No matching models.</Combobox.Empty>
+              <Combobox.List>{(group: typeof groups[number]) => <Combobox.Group key={group.value} items={group.items}><Combobox.GroupLabel className="px-2.5 pb-1 pt-2 text-xs font-semibold text-primary">{group.label}</Combobox.GroupLabel><Combobox.Collection>{(id: WidgetInput["currentModel"]) => <Combobox.Item key={id} value={id} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 outline-none transition-colors data-highlighted:bg-accent data-selected:bg-accent/70"><ProviderMark provider={models[id].provider} size={17} className="shrink-0 text-primary" /><span className="truncate">{models[id].label}</span></Combobox.Item>}</Combobox.Collection></Combobox.Group>}</Combobox.List>
+            </Combobox.Popup></Combobox.Positioner></Combobox.Portal>
+          </Combobox.Root>
         </label>
         <label>Requests / month<input className="control" type="number" min="1" max={1_000_000_000} value={raw.requests} onChange={(event) => updateNumber("requests", event)} /></label>
         <label>Average input tokens<input className="control" type="number" min="1" max="1050000" value={raw.inputTokens} onChange={(event) => updateNumber("inputTokens", event)} /></label>
