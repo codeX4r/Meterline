@@ -3,6 +3,7 @@ import {
   type IntakeOutput,
 } from "./intake-schema.ts";
 import { modelIds } from "./model-registry.ts";
+import { readBoundedBody } from "./read-bounded-body.ts";
 import {
   getServerStore,
   getStoreConfigurationStatus,
@@ -40,16 +41,17 @@ function normalizeProviderModels(value: unknown): unknown {
 
       const line = workload as Record<string, unknown>;
 
-      const currentModel = isSupportedModelId(line.currentModel)
-        ? line.currentModel
-        : null;
+      const currentModel = typeof line.currentModel === "string" && !isSupportedModelId(line.currentModel)
+        ? null
+        : line.currentModel;
 
       const comparisonModel =
-        line.comparisonModel === "auto" ||
-        line.comparisonModel === "keep-current" ||
-        isSupportedModelId(line.comparisonModel)
-          ? line.comparisonModel
-          : null;
+        typeof line.comparisonModel === "string" &&
+        line.comparisonModel !== "auto" &&
+        line.comparisonModel !== "keep-current" &&
+        !isSupportedModelId(line.comparisonModel)
+          ? null
+          : line.comparisonModel;
 
       const inferredFields = Array.isArray(line.inferredFields)
         ? line.inferredFields.filter((field) => {
@@ -86,6 +88,15 @@ export const MAX_DAILY_BUDGET_USD = 5;
 export const DEFAULT_INTAKE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
 export const DEFAULT_INTAKE_MODEL = "gemini-3.5-flash-lite";
 
+// Google's standard rates and model limits, including the full output limit for thinking.
+// https://ai.google.dev/gemini-api/docs/pricing
+// https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite
+const MIN_GEMINI_RESERVATION_USD = Math.ceil((1_048_576 * 0.30 + 65_536 * 2.50) / 10_000) / 100;
+
+function providerEndpoint(config: IntakeConfig) {
+  const base = (config.baseUrl ?? DEFAULT_INTAKE_BASE_URL).trim().replace(/\/+$/, "");
+  return base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
+}
 
 export const INTAKE_SYSTEM_PROMPT = `
 You are Meterline's workload extraction engine.
@@ -274,7 +285,7 @@ function validateBudget(config: IntakeConfig) {
   ) {
     throw new IntakeFailure(
       "BUDGET_NOT_CONFIGURED",
-      "AI intake needs valid METERLINE_INTAKE_DAILY_BUDGET_USD and METERLINE_INTAKE_RESERVATION_USD values; the daily budget cannot exceed $5.",
+      "AI intake is temporarily unavailable. The manual editor remains available.",
       503,
     );
   }
@@ -350,11 +361,8 @@ async function callProvider(
     );
   }
 
-  const baseUrl = (config.baseUrl ?? DEFAULT_INTAKE_BASE_URL).trim().replace(/\/+$/, "");
-  const endpoint = baseUrl.endsWith("/chat/completions")
-    ? baseUrl
-    : `${baseUrl}/chat/completions`;
-  const isGeminiOpenAiEndpoint = baseUrl.includes("generativelanguage.googleapis.com");
+  const endpoint = providerEndpoint(config);
+  const isGeminiOpenAiEndpoint = endpoint === `${DEFAULT_INTAKE_BASE_URL}/chat/completions`;
   const requestBody: Record<string, unknown> = {
     model: config.model,
     max_completion_tokens: MAX_OUTPUT_TOKENS,
@@ -382,9 +390,9 @@ async function callProvider(
     () => controller.abort(),
     config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   );
-  let response: Response;
+  let payload: unknown;
   try {
-    response = await fetchImpl(
+    const response = await fetchImpl(
       endpoint,
       {
         method: "POST",
@@ -394,9 +402,32 @@ async function callProvider(
         },
         body: JSON.stringify(requestBody),
         signal: controller.signal,
+        redirect: "error",
       },
     );
+    if (!response.ok) {
+      console.error("Intake provider returned an error", { status: response.status });
+      void response.body?.cancel().catch(() => {});
+      throw new IntakeFailure(
+        "PROVIDER_ERROR",
+        "The intake provider returned an error. Use the manual editor below.",
+        502,
+      );
+    }
+    try {
+      const text = await readBoundedBody(response, 64_000);
+      if (text === null) throw new RangeError("Intake response exceeds its size limit.");
+      payload = JSON.parse(text);
+    } catch (error) {
+      if (controller.signal.aborted) throw error;
+      throw new IntakeFailure(
+        "MALFORMED_OUTPUT",
+        "The intake provider returned unreadable data. Use the manual editor below.",
+        422,
+      );
+    }
   } catch (error) {
+    if (error instanceof IntakeFailure) throw error;
     if (controller.signal.aborted || (error as { name?: string }).name === "AbortError") {
       throw new IntakeFailure(
         "INTAKE_TIMEOUT",
@@ -413,38 +444,9 @@ async function callProvider(
     clearTimeout(timeout);
   }
 
-  if (!response.ok) {
-    const providerBody = await response.text().catch(() => "<unable to read provider response>");
-    // Server-side diagnostics only. Never return provider details or credentials
-    // to the browser; the public error remains intentionally generic.
-    console.error("[INTAKE_PROVIDER_ERROR]", {
-      status: response.status,
-      statusText: response.statusText,
-      body: providerBody.slice(0, 2_000),
-    });
-    throw new IntakeFailure(
-      "PROVIDER_ERROR",
-      "The intake provider returned an error. Check the server log for its status and error details. Use the manual editor below.",
-      502,
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new IntakeFailure(
-      "MALFORMED_OUTPUT",
-      "The intake provider returned unreadable data. Use the manual editor below.",
-      422,
-    );
-  }
-
   const content = (payload as {
     choices?: Array<{ message?: { content?: unknown } }>;
   })?.choices?.[0]?.message?.content;
-  // log to console
-  console.log("[GEMINI_RAW_RESPONSE]", content);
   if (typeof content !== "string") {
     throw new IntakeFailure(
       "MALFORMED_OUTPUT",
@@ -491,21 +493,31 @@ export async function runIntake(
   )) {
     throw new IntakeFailure(
       "AI_DISABLED",
-      `AI intake is not configured. Add these server variables: ${configuration.missing.join(", ")}. The manual editor remains available.`,
+      "AI intake is temporarily unavailable. The manual editor remains available.",
       503,
     );
   }
   validateBudget(config);
+  const boundedGemini = config.model === DEFAULT_INTAKE_MODEL &&
+    providerEndpoint(config) === `${DEFAULT_INTAKE_BASE_URL}/chat/completions`;
+  if (process.env.NODE_ENV === "production" && !boundedGemini) {
+    throw new IntakeFailure(
+      "BUDGET_NOT_CONFIGURED",
+      "AI intake is temporarily unavailable. The manual editor remains available.",
+      503,
+    );
+  }
+  const reservationUsd = boundedGemini
+    ? Math.max(config.reservationUsd!, MIN_GEMINI_RESERVATION_USD)
+    : config.reservationUsd!;
   const missingStore = dependencies.store ? [] : getStoreConfigurationStatus().missing;
   if (missingStore.length > 0) {
     throw new IntakeFailure(
       "STORE_UNAVAILABLE",
-      `AI intake needs the shared store variables: ${missingStore.join(", ")}. The manual editor remains available.`,
+      "AI intake is temporarily unavailable. The manual editor remains available.",
       503,
     );
   }
-  const now = dependencies.now ?? Date.now();
-  const day = new Date(now).toISOString().slice(0, 10);
   let store: ServerStore;
   try {
     store = dependencies.store ?? getServerStore();
@@ -549,9 +561,9 @@ export async function runIntake(
   let reserved = false;
   try {
     reserved = await store.reserveBudget(
-      day,
-      config.reservationUsd!,
-      config.dailyBudgetUsd!,
+      new Date(dependencies.now ?? Date.now()).toISOString().slice(0, 10),
+      reservationUsd,
+      Math.floor(config.dailyBudgetUsd! * 100) / 100,
       172_800,
     );
   } catch (error) {
@@ -572,26 +584,10 @@ export async function runIntake(
     );
   }
 
-  try {
-    const result = configuration.developmentMock
-      ? developmentMockOutput()
-      : await callProvider(description.trim(), config, dependencies.fetchImpl ?? fetch);
-    await store.reconcileBudget(day, config.reservationUsd!, config.reservationUsd!);
-    return result;
-  } catch (error) {
-    // A timeout may still have reached the provider. Keep its worst-case
-    // reservation; known provider/validation failures release it.
-    const actual = error instanceof IntakeFailure && error.code === "INTAKE_TIMEOUT"
-      ? config.reservationUsd!
-      : 0;
-    try {
-      await store.reconcileBudget(day, config.reservationUsd!, actual);
-    } catch {
-      // Failures in cleanup must not expose provider details or hide the
-      // original manual-fallback error.
-    }
-    throw error;
-  }
+  // Even unusable output or a lost response can be billed. Keep the reservation.
+  return configuration.developmentMock
+    ? developmentMockOutput()
+    : callProvider(description.trim(), config, dependencies.fetchImpl ?? fetch);
 }
 
 export function resetIntakeRuntimeForTests() {

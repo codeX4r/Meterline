@@ -74,10 +74,10 @@ test("the workload flow persists, validates and reconciles the savings report", 
     })
     .fill("100");
   await first.getByRole("combobox", { name: "Task type" }).selectOption("code");
-  await first
-    .getByRole("combobox", { name: "Compare with" })
-    .selectOption("gpt-5.4-mini");
-  const assumptions = first.locator("summary").filter({ hasText: "Pricing assumptions" });
+  await first.getByRole("radio", { name: /Compare against a specific model/ }).check();
+  await first.getByRole("combobox", { name: "Comparison model" }).fill("GPT-5.4 Mini");
+  await page.getByRole("option", { name: "GPT-5.4 mini", exact: true }).click();
+  const assumptions = first.getByRole("tab", { name: "Pricing options" });
   await assumptions.press("Enter");
   await first
     .getByRole("spinbutton", { name: "Repeated input prefix (%)" })

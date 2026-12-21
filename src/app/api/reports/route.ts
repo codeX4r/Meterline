@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { getEmailConfigurationStatus, priceAlertOrigin, sendReportEmail } from "@/lib/email-service";
+import { readBoundedBody } from "@/lib/read-bounded-body";
+import { getEmailConfigurationStatus, sendReportEmail } from "@/lib/email-service";
+import { publicOrigin } from "@/lib/public-origin";
 import { saveReportSnapshot } from "@/lib/report-service";
 import {
   reportSaveRequestSchema,
@@ -35,7 +37,7 @@ export async function GET() {
   try {
     return jsonResponse({
       pricing: await stores.reports.getActivePricing(),
-      alertsAvailable: !!priceAlertOrigin() && getEmailConfigurationStatus().configured,
+      alertsAvailable: !!publicOrigin() && getEmailConfigurationStatus().configured,
     }, 200);
   } catch {
     return jsonResponse({ error: { code: "PRICING_UNAVAILABLE" } }, 503);
@@ -46,18 +48,13 @@ export async function POST(request: Request) {
   if (previewPriceAlerts()) {
     return jsonResponse({ error: { code: "PREVIEW_ONLY", message: "Report saving is disabled in the local price alert preview." } }, 503);
   }
-  const declaredLength = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
-    return jsonResponse({ error: { code: "INPUT_TOO_LARGE", message: "The report payload is too large." } }, 413);
-  }
-
-  let raw: string;
+  let raw: string | null;
   try {
-    raw = await request.text();
+    raw = await readBoundedBody(request, MAX_BODY_BYTES);
   } catch {
     return jsonResponse({ error: { code: "INVALID_REQUEST", message: "Read the report payload and try again." } }, 400);
   }
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) {
+  if (raw === null) {
     return jsonResponse({ error: { code: "INPUT_TOO_LARGE", message: "The report payload is too large." } }, 413);
   }
 
@@ -84,7 +81,8 @@ export async function POST(request: Request) {
         error: { code: "RATE_LIMITED", message: "Too many report attempts. Try again later." },
       }, 429, { "Retry-After": String(rate.retryAfterSeconds ?? RATE_LIMIT_WINDOW_MS / 1_000) });
     }
-    if (parsed.lead.priceAlert?.enabled && (!priceAlertOrigin() || !getEmailConfigurationStatus().configured)) {
+    const origin = publicOrigin();
+    if (parsed.lead.priceAlert?.enabled && (!origin || !getEmailConfigurationStatus().configured)) {
       return jsonResponse({ error: { code: "ALERTS_UNAVAILABLE", message: "Price alerts are temporarily unavailable." } }, 503);
     }
     const snapshot = await saveReportSnapshot(
@@ -96,25 +94,29 @@ export async function POST(request: Request) {
         retentionSeconds: getReportRetentionSeconds(),
       },
     );
-    const url = new URL(`/reports/${snapshot.reportId}`, request.url).toString();
+    const path = `/reports/${snapshot.reportId}`;
+    const url = new URL(path, request.url).toString();
+    let emailDelivery: "sent" | "failed" | undefined;
     if (parsed.lead.email) {
       try {
         await sendReportEmail({
           to: parsed.lead.email,
-          reportUrl: url,
+          reportUrl: new URL(path, origin ?? url).toString(),
           idempotencyKey: parsed.idempotencyKey,
           snapshot,
         });
-        await store.updateReportEmailStatus?.(snapshot.reportId, "sent");
+        emailDelivery = "sent";
       } catch {
-        try {
-          await store.updateReportEmailStatus?.(snapshot.reportId, "failed");
-        } catch {
-          // A report that was already persisted must remain usable if email-status bookkeeping is unavailable.
-        }
+        emailDelivery = "failed";
+        console.warn("Report email was not confirmed");
+      }
+      try {
+        await store.updateReportEmailStatus?.(snapshot.reportId, emailDelivery);
+      } catch {
+        console.warn("Report email status could not be recorded");
       }
     }
-    return jsonResponse({ data: { reportId: snapshot.reportId, url } }, 201);
+    return jsonResponse({ data: { reportId: snapshot.reportId, url, emailDelivery } }, 201);
   } catch (error) {
     if (error instanceof StoreUnavailable) {
       console.error("Report save storage failure", error.diagnostics);

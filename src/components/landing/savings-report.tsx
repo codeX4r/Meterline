@@ -177,6 +177,7 @@ export default function SavingsReport({ report, workloads, pricingDate, alertsAv
   const [saveState, setSaveState] = useState<"idle" | "saving" | "success" | "error">("idle");
   const [saveError, setSaveError] = useState("");
   const [publicUrl, setPublicUrl] = useState("");
+  const [emailDeliveryFailed, setEmailDeliveryFailed] = useState(false);
   const idempotencyKey = useRef({ payload: "", key: "" });
   const outcome = reportOutcome(report.monthlySavings);
   const preference = lead.priceAlert?.enabled ? lead.priceAlert : null;
@@ -215,9 +216,10 @@ export default function SavingsReport({ report, workloads, pricingDate, alertsAv
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workloads, lead: validatedLead.data, idempotencyKey: idempotencyKey.current.key }),
       });
-      const payload = (await response.json()) as { data?: { url?: string }; error?: { message?: string } };
+      const payload = (await response.json()) as { data?: { url?: string; emailDelivery?: string }; error?: { message?: string } };
       if (!response.ok || !payload.data?.url) throw new Error(payload.error?.message ?? "The report could not be saved.");
       setPublicUrl(payload.data.url);
+      setEmailDeliveryFailed(payload.data.emailDelivery === "failed");
       setSaveState("success");
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "The report could not be saved. Try again.");
@@ -507,7 +509,7 @@ export default function SavingsReport({ report, workloads, pricingDate, alertsAv
               </a>
             )}
           </div>
-          {saveState === "success" && <p role="status" aria-live="polite" className="text-sm text-emerald-800 sm:col-span-2">{alertsAvailable && preference ? "Report saved with price alerts enabled. " : legacySignup && lead.priceDropAlert ? "Price-drop request and report saved. " : "Report saved. "}The link contains modeled results only.</p>}
+          {saveState === "success" && <p role="status" aria-live="polite" className="text-sm text-emerald-800 sm:col-span-2">{alertsAvailable && preference ? "Report saved with price alerts enabled. " : legacySignup && lead.priceDropAlert ? "Price-drop request and report saved. " : "Report saved. "}{emailDeliveryFailed ? "We couldn’t confirm email delivery. You can still open the report using the link above." : "The link contains modeled results only."}</p>}
         </form>
       </section>
     </section>

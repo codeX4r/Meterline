@@ -35,6 +35,7 @@
   frame.src = origin + "/widget/embed";
   frame.title = "Meterline savings estimator";
   frame.loading = "lazy";
+  frame.referrerPolicy = "no-referrer";
   frame.setAttribute("data-meterline-widget", "true");
   frame.style.display = "block";
   frame.style.width = width;

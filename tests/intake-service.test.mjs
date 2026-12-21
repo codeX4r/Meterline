@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   MAX_DESCRIPTION_CHARS,
+  MAX_OUTPUT_TOKENS,
   getIntakeConfigurationStatus,
   runIntake,
   resetIntakeRuntimeForTests,
@@ -102,11 +103,8 @@ test("formats Gemini OpenAI-compatible requests without deprecated temperature",
   assert.equal(requestUrl, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
   assert.equal(requestBody.model, "gemini-3.5-flash-lite");
   assert.equal("temperature" in requestBody, false);
-  assert.equal(requestBody.response_format.type, "json_schema");
-  const workloads = requestBody.response_format.json_schema.schema.properties.workloads;
-  assert.equal("maxItems" in workloads, false);
-  assert.equal("minimum" in workloads.items.properties.requests, false);
-  assert.equal("maximum" in workloads.items.properties.prefixPercent, false);
+  assert.deepEqual(requestBody.response_format, { type: "json_object" });
+  assert.equal(requestBody.max_completion_tokens, MAX_OUTPUT_TOKENS);
 });
 
 for (const baseUrl of [
@@ -141,6 +139,37 @@ test("rejects malformed provider JSON", async () => {
   );
 });
 
+test("plain-text Google intake keeps a worst-case reservation even if returned JSON is unusable", async () => {
+  const store = createMemoryStoreForTests();
+  const dependencies = {
+    config: {
+      ...config,
+      model: "gemini-3.5-flash-lite",
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      dailyBudgetUsd: 0.48,
+      reservationUsd: 0.01,
+    },
+    store,
+    now: Date.UTC(2026, 11, 21),
+    fetchImpl: async () => providerResponse("not json"),
+  };
+  await assert.rejects(runIntake("A workload", dependencies), { code: "MALFORMED_OUTPUT" });
+  await assert.rejects(runIntake("Another workload", { ...dependencies, ip: "second" }), { code: "BUDGET_EXHAUSTED" });
+});
+
+test("provider body timeout keeps the manual fallback available", async () => {
+  const result = runIntake("A workload", {
+    config,
+    store: createMemoryStoreForTests(),
+    fetchImpl: async (_url, { signal }) => new Response(new ReadableStream({
+      start(controller) {
+        signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+      },
+    })),
+  });
+  await assert.rejects(result, { code: "INTAKE_TIMEOUT" });
+});
+
 test("rejects invalid percentages and invalid token values", async () => {
   setup();
   await assert.rejects(
@@ -157,7 +186,7 @@ test("rejects invalid percentages and invalid token values", async () => {
     intake("chat workload", {
       config,
       ip: "bad-token",
-      fetchImpl: async () => providerResponse(output({ inputTokens: 0 })),
+      fetchImpl: async () => providerResponse(output({ inputTokens: -1 })),
     }),
     (error) => error.code === "INVALID_OUTPUT",
   );
@@ -173,16 +202,41 @@ test("rejects invalid percentages and invalid token values", async () => {
   );
 });
 
-test("rejects unsupported model IDs", async () => {
+test("unsupported model names stay unset for review, while missing or wrongly typed fields fail", async () => {
   setup();
-  await assert.rejects(
-    intake("chat workload", {
+  const response = await intake("chat workload", {
+    config,
+    fetchImpl: async () => providerResponse(output({ currentModel: "not-supported", inputTokens: 0 })),
+  });
+  assert.equal(response.workloads[0].currentModel, null);
+  assert.equal(response.workloads[0].inputTokens, 0);
+  for (const currentModel of [undefined, 42]) {
+    await assert.rejects(intake("chat workload", {
       config,
-      ip: "bad-model",
-      fetchImpl: async () => providerResponse(output({ currentModel: "not-supported" })),
-    }),
-    (error) => error.code === "UNSUPPORTED_MODEL",
-  );
+      fetchImpl: async () => providerResponse(output({ currentModel })),
+    }), { code: "UNSUPPORTED_MODEL" });
+  }
+});
+
+test("production budget cannot be bypassed by concurrent IPs or an unverified endpoint", async (t) => {
+  const previousEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  t.after(() => {
+    if (previousEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousEnv;
+  });
+  const dependencies = {
+    store: createMemoryStoreForTests(),
+    config: { ...config, model: "gemini-3.5-flash-lite", baseUrl: undefined, reservationUsd: 0.01 },
+    now: Date.UTC(2026, 11, 21, 23, 59),
+    fetchImpl: async () => providerResponse(output()),
+  };
+  await assert.rejects(runIntake("A workload", { ...dependencies, config }), { code: "BUDGET_NOT_CONFIGURED" });
+  const results = await Promise.allSettled(Array.from({ length: 20 }, (_, i) =>
+    runIntake("A workload", { ...dependencies, ip: String(i) })));
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 10);
+  assert.ok(results.every((result) => result.status === "fulfilled" || result.reason.code === "BUDGET_EXHAUSTED"));
+  assert.equal((await runIntake("A workload", { ...dependencies, now: Date.UTC(2026, 11, 22) })).workloads.length, 1);
 });
 
 test("rejects oversized descriptions before calling the provider", async () => {

@@ -184,7 +184,7 @@ async function sendWithSes(to: string | string[], content: EmailMessage, attachm
   if (!from) throw new Error("SES sender is not configured.");
   const client = new SESv2Client({
     region: process.env.METERLINE_SES_REGION?.trim() || process.env.AWS_REGION || "ap-south-1",
-    ...(!attachment ? { maxAttempts: 1 } : {}),
+    maxAttempts: 1,
   });
   await client.send(new SendEmailCommand({
     FromEmailAddress: from,
@@ -205,7 +205,7 @@ async function sendWithSes(to: string | string[], content: EmailMessage, attachm
         }] } : {}),
       },
     },
-  }), attachment ? undefined : { abortSignal: AbortSignal.timeout(8_000) });
+  }), { abortSignal: AbortSignal.timeout(8_000) });
 }
 
 async function sendWithResend(to: string | string[], content: EmailMessage, idempotencyKey: string, attachment?: Attachment) {
@@ -239,20 +239,6 @@ export async function sendReportEmail(options: ReportEmailOptions) {
   if (provider === "resend") return sendWithResend(to, content, `meterline-report-${idempotencyKey}`, attachment);
   if (provider === "ses") return sendWithSes(to, content, attachment);
   throw new Error("Unsupported email provider.");
-}
-
-export function priceAlertOrigin() {
-  try {
-    const configured = process.env.METERLINE_PUBLIC_ORIGIN?.trim();
-    const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-    if (!configured && !productionHost) return null;
-    const url = new URL(configured || `https://${productionHost}`);
-    const localDevelopment = process.env.NODE_ENV === "development" && url.protocol === "http:" &&
-      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-    return (url.protocol === "https:" || localDevelopment) && !url.username && !url.password ? url.origin : null;
-  } catch {
-    return null;
-  }
 }
 
 export async function sendPriceAlertEmail(provider: "ses" | "resend", to: string, origin: string,

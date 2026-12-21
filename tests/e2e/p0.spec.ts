@@ -22,17 +22,18 @@ test("P0 inferred markers follow field metadata through edits, removal, undo and
   const second = page.getByRole("group", { name: "Workload 2", exact: true });
   await expect(first.getByText("AI inferred", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Confirm reviewed values" }).click();
-  await expect(first.getByText("AI inferred", { exact: true })).toHaveCount(inferredFieldNames.length);
   // The previous manual row remains mounted briefly during its exit animation.
   await expect(first).toHaveCount(1);
-  await first.locator("details.estimate-options > summary").click();
   for (const field of inferredFieldNames) {
-    const label = first.locator(`label:has([name="${field}"])`);
-    // Numeric labels use htmlFor; other labels contain their controls.
-    const numericLabel = first.locator(`label[for$="-${field}"]`);
-    await expect(((await numericLabel.count()) ? numericLabel : label).getByText("AI inferred", { exact: true })).toBeVisible();
+    if (field === "comparisonModel") {
+      await expect(first.locator('label:has(input[value="auto"])').getByText("AI inferred", { exact: true })).toBeVisible();
+      continue;
+    }
+    if (field === "prefixPercent") await first.getByRole("tab", { name: "Pricing options" }).click();
+    const label = first.locator(`label[for$="-${field}"], label:has([name="${field}"])`);
+    await expect(label.getByText("AI inferred", { exact: true })).toBeVisible();
   }
-  await expect(second.getByText("AI inferred", { exact: true })).toHaveCount(0);
+  await expect(second.getByText("AI inferred", { exact: true })).toHaveCount(1);
   await expect(second.locator('label:has([name="currentModel"])')).not.toContainText("AI inferred");
   await first.locator('[name="requests"]').fill("1500");
   await page.getByRole("button", { name: "Add workload" }).click();
@@ -55,9 +56,10 @@ test("P0 inferred markers follow field metadata through edits, removal, undo and
 test("P0 saving requires valid email and leaves other lead fields optional", async ({ page }) => {
   let saves = 0;
   await page.route("**/api/reports", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
     saves++;
     expect(route.request().postDataJSON().lead).toEqual({ email: "person@example.com" });
-    await route.fulfill({ status: 201, json: { data: { url: "/reports/AAAAAAAAAAAAAAAAAAAAAAAA" } } });
+    await route.fulfill({ status: 201, json: { data: { url: "/reports/AAAAAAAAAAAAAAAAAAAAAAAA", emailDelivery: "failed" } } });
   });
   await page.goto("/");
   await page.getByRole("link", { name: "Analyze my LLM costs" }).click();
@@ -77,5 +79,6 @@ test("P0 saving requires valid email and leaves other lead fields optional", asy
   await email.fill("person@example.com");
   await save.click();
   await expect(page.getByRole("link", { name: "Open public report" })).toBeVisible();
+  await expect(page.getByText(/couldn’t confirm email delivery/)).toBeVisible();
   expect(saves).toBe(1);
 });

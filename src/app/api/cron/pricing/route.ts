@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { priceAlertOrigin } from "../../../../lib/email-service.ts";
+import { publicOrigin } from "../../../../lib/public-origin.ts";
 import { runPricingMonitor } from "../../../../lib/pricing-monitor.ts";
 import { getPricingStores } from "../../../../lib/server-store.ts";
 
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   }
   const stores = getPricingStores();
   if (!stores) return Response.json({ status: "unavailable" }, { status: 503 });
-  const run = await runPricingMonitor(stores, priceAlertOrigin());
+  const run = await runPricingMonitor(stores, publicOrigin());
   console.info("meterline.pricing-monitor", run);
   return Response.json(run, { status: run.status === "retry" ? 503 : 200 });
 }

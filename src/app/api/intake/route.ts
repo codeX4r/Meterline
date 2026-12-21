@@ -5,6 +5,7 @@ import {
   getIntakeConfig,
   runIntake,
 } from "@/lib/intake-service";
+import { readBoundedBody } from "@/lib/read-bounded-body";
 
 export const runtime = "nodejs";
 
@@ -23,29 +24,16 @@ function jsonResponse(
 }
 
 export async function POST(request: Request) {
-  const declaredLength = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
-    return jsonResponse(
-      {
-        error: {
-          code: "INPUT_TOO_LARGE",
-          message: `Keep the request body under ${MAX_BODY_BYTES.toLocaleString("en-US")} bytes.`,
-        },
-      },
-      413,
-    );
-  }
-
-  let bodyText: string;
+  let bodyText: string | null;
   try {
-    bodyText = await request.text();
+    bodyText = await readBoundedBody(request, MAX_BODY_BYTES);
   } catch {
     return jsonResponse(
       { error: { code: "INVALID_REQUEST", message: "Read the request body and try again." } },
       400,
     );
   }
-  if (new TextEncoder().encode(bodyText).byteLength > MAX_BODY_BYTES) {
+  if (bodyText === null) {
     return jsonResponse(
       {
         error: {

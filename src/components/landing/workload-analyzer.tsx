@@ -117,15 +117,13 @@ type CsvImportMode = "replace" | "append";
 
 type ModelOptionGroup = {
   value: string;
-  items: { id: ModelId; label: string }[];
+  items: ModelId[];
 };
 
 const comparisonModelGroups: ModelOptionGroup[] = Object.entries(providers).map(
   ([provider, label]) => ({
     value: label,
-    items: modelIds
-      .filter((id) => models[id].provider === provider)
-      .map((id) => ({ id, label: models[id].label })),
+    items: modelIds.filter((id) => models[id].provider === provider),
   }),
 );
 
@@ -255,17 +253,17 @@ function ModelComparisonSelect({
                       {group.value}
                     </Combobox.GroupLabel>
                     <Combobox.Collection>
-                      {(item: { id: ModelId; label: string }) => (
+                      {(id: ModelId) => (
                         <Combobox.Item
-                          key={item.id}
-                          value={item.id}
+                          key={id}
+                          value={id}
                           className="flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-foreground outline-none transition-colors duration-150 data-highlighted:bg-accent data-selected:bg-accent/70 motion-reduce:transition-none"
                         >
-                          <ProviderMark provider={models[item.id].provider} size={17} className="shrink-0 text-primary" />
+                          <ProviderMark provider={models[id].provider} size={17} className="shrink-0 text-primary" />
                           <Combobox.ItemIndicator className="flex size-4 shrink-0 items-center justify-center text-primary">
                             <Check size={14} aria-hidden="true" />
                           </Combobox.ItemIndicator>
-                          <span className="min-w-0 truncate">{item.label}</span>
+                          <span className="min-w-0 truncate">{models[id].label}</span>
                         </Combobox.Item>
                       )}
                     </Combobox.Collection>
@@ -611,6 +609,7 @@ function WorkloadFields({
                         <span className="min-w-0">
                           <span className="flex flex-wrap items-center gap-2 text-sm font-semibold leading-snug text-slate-900">
                             {title}
+                            {row.comparisonMode === mode && inferredMarker("comparisonModel")}
                             {mode === "auto" && <span className="rounded border border-primary/20 px-1.5 py-0.5 text-xs font-medium text-primary">Default</span>}
                           </span>
                           <span className="mt-1.5 block text-xs leading-relaxed text-muted-foreground">{description}</span>

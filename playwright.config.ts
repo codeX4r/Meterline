@@ -15,7 +15,15 @@ export default defineConfig({
     : {
         command: "npm run dev -- --hostname 127.0.0.1 --port 3211",
         url: baseURL,
-        reuseExistingServer: !process.env.CI,
+        reuseExistingServer: false,
+        env: {
+          METERLINE_DEV_STORAGE: "memory",
+          METERLINE_DEV_PRICE_ALERT_PREVIEW: "false",
+          METERLINE_INTAKE_DEV_MOCK: "false",
+          METERLINE_INTAKE_API_KEY: "",
+          METERLINE_EMAIL_PROVIDER: "disabled",
+          CRON_SECRET: "",
+        },
         timeout: 90_000,
       },
 });

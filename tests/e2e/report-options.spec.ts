@@ -37,7 +37,16 @@ test("saved public report shows ranked options, caveats, costs, quality and sour
   } });
   expect(response.status()).toBe(201);
   const { data } = await response.json();
-  await page.goto(data.url);
+  const pageResponse = await page.goto(data.url);
+  const html = await pageResponse?.text();
+  expect(html).not.toContain("private@example.com");
+  expect(html).not.toContain("Private Co");
+  const ogImage = await page.locator('meta[property="og:image"]').getAttribute("content");
+  expect(ogImage).toMatch(/^https?:\/\/.+\/opengraph-image/);
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
+  const preview = await request.get(new URL(ogImage!).pathname);
+  expect(preview.ok()).toBe(true);
+  expect(preview.headers()["content-type"]).toContain("image/png");
 
   const options = page.getByRole("region", { name: "Evidence-backed model options" });
   await expect(options.locator("li")).toHaveCount(2);
