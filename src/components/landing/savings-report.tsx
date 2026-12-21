@@ -475,7 +475,7 @@ export default function SavingsReport({ report, workloads, pricingDate, alertsAv
                         }}
                       >
                         {preference.type === "absolute"
-                          ? absoluteThresholds.map((value) => <option key={value} value={value}>${"$"}{value}/month</option>)
+                          ? absoluteThresholds.map((value) => <option key={value} value={value}>${value}/month</option>)
                           : percentageThresholds.map((value) => <option key={value} value={value}>{value}%</option>)}
                       </select>
                     </label>
